@@ -27,7 +27,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -176,6 +176,7 @@ function vMercados() {
   } else {
     body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
       if (m.id === 'PE') return scoreBuilder(m);
+      if (SLIDERS[m.id]) return sliderMarket(m);
       if (LINE_MARKETS[m.id]) return lineMarket(m);
       if (m.id === 'IF') return htftMatrix(m);
       if (m.id === 'MV') return marginMarket(m);
@@ -246,6 +247,39 @@ function htftMatrix(m) {
       <span style="font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px;line-height:1.2;text-align:center">INTER-<br>VALO</span>${head}
       ${rows}
     </div></div>`;
+}
+const SLIDERS = {
+  TG: { min: 0, max: 11, id: (i, l) => `TG-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(4, -1), big: i => `${i},5`, small: () => 'gols no jogo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '11,5'] },
+  A3: { min: 1, max: 5, id: (i, l) => `A${i}-${l ? 'S' : 'N'}`, of: id => +id.split('-')[0].slice(1), big: i => `${i}+`, small: i => i === 1 ? 'gol de cada time' : 'gols de cada time', bl: i => i === 1 ? 'Sim, os dois marcam' : `Sim, os dois fazem ${i}+`, br: () => 'Não', ends: ['1+', '5+'] },
+};
+function sliderMarket(m) {
+  const c = SLIDERS[m.id], inSlip = S.slip.find(x => sel(x) && sel(x).market_id === m.id);
+  if (inSlip) S.sl[m.id] = c.of(inSlip);
+  const i = S.sl[m.id], dis = S.match.status !== 'open';
+  const btn = (left) => { const s = sel(c.id(i, left)); const on = s && S.slip.includes(s.id);
+    return `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${s ? s.id : ''}" data-side="${left ? 'l' : 'r'}" ${dis || !s ? 'disabled' : ''} aria-pressed="${!!on}"><small>${esc(left ? c.bl(i) : c.br(i))}</small><b>${s ? fo(s.odd) : '—'}</b></button>`; };
+  return `<div class="card" data-slider="${m.id}"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0 2px"><span class="anton" data-slv style="font-size:44px;line-height:1">${c.big(i)}</span><span data-sls style="font-size:12px;color:var(--mut2)">${c.small(i)}</span></div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="qk" style="flex:none;width:44px;font-size:22px" data-act="slstep" data-m="${m.id}" data-d="-1" aria-label="Diminuir">−</button>
+      <div style="flex:1;display:flex;flex-direction:column"><input type="range" min="${c.min}" max="${c.max}" step="1" value="${i}" data-sl="${m.id}" aria-label="${esc(m.name)}"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim)"><span>${c.ends[0]}</span><span>${c.ends[1]}</span></div></div>
+      <button class="qk" style="flex:none;width:44px;font-size:22px" data-act="slstep" data-m="${m.id}" data-d="1" aria-label="Aumentar">+</button>
+    </div>
+    <div class="g2">${btn(true)}${btn(false)}</div></div>`;
+}
+function setSlider(mid, v, full) {
+  const c = SLIDERS[mid]; v = Math.max(c.min, Math.min(c.max, v));
+  const had = S.slip.find(x => sel(x) && sel(x).market_id === mid);
+  let side = null; if (had) side = had === c.id(c.of(had), true);
+  S.sl[mid] = v;
+  if (had) { S.slip = S.slip.filter(x => x !== had); S.slip.push(c.id(v, side)); save('bet_slip', S.slip); }
+  if (full) return render();
+  // atualiza só o card, sem recriar o slider que está sendo arrastado
+  const card = document.querySelector(`[data-slider="${mid}"]`); if (!card) return;
+  card.querySelector('[data-slv]').textContent = c.big(v); card.querySelector('[data-sls]').textContent = c.small(v);
+  card.querySelectorAll('button[data-side]').forEach(b => { const l = b.dataset.side === 'l', s = sel(c.id(v, l)), on = s && S.slip.includes(s.id);
+    b.dataset.id = s ? s.id : ''; b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', !!on); b.querySelector('small').textContent = l ? c.bl(v) : c.br(v); b.querySelector('b').textContent = s ? fo(s.odd) : '—'; });
+  clearTimeout(setSlider.t); setSlider.t = setTimeout(() => { const bar = document.querySelector('.slipbar'); if (bar && had) render(); }, 400);
 }
 function scoreBuilder(m) {
   const inSlip = S.slip.find(id => id.startsWith('PE-'));
@@ -556,7 +590,10 @@ document.addEventListener('click', async ev => {
     case 'pick': {
       const s = sel(id); if (!s || S.match.status !== 'open') return;
       if (S.slip.includes(id)) S.slip = S.slip.filter(x => x !== id);
-      else { if (S.slip.length >= (S.params ? S.params.max_legs : 5)) { toast('Máximo de 5 seleções no boletim', true); return; } S.slip.push(id); }
+      else {
+        if (SLIDERS[s.market_id] || s.market_id === 'PE') S.slip = S.slip.filter(x => !(sel(x) && sel(x).market_id === s.market_id));
+        if (S.slip.length >= (S.params ? S.params.max_legs : 5)) { toast('Máximo de 5 seleções no boletim', true); return; } S.slip.push(id);
+      }
       save('bet_slip', S.slip); render(); break;
     }
     case 'pe': {
@@ -566,6 +603,7 @@ document.addEventListener('click', async ev => {
       if (had) { S.slip = S.slip.filter(x => x !== had); S.slip.push(`PE-${S.pe.a}-${S.pe.b}`); save('bet_slip', S.slip); }
       render(); break;
     }
+    case 'slstep': setSlider(b.dataset.m, S.sl[b.dataset.m] + Number(b.dataset.d), true); break;
     case 'peset': {
       const had = S.slip.find(x => x.startsWith('PE-'));
       S.pe = { a: +b.dataset.a, b: +b.dataset.b };
@@ -625,6 +663,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'stake') { S.stake = t.value.replace(/[^0-9.,]/g, ''); clearTimeout(render.st); render.st = setTimeout(() => { const pos = t.selectionStart; renderSheet(); const el = document.getElementById('stake'); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(pos, pos); } catch (e) {} } }, 300); }
+  if (t.dataset.sl) { setSlider(t.dataset.sl, Number(t.value), false); return; }
   if (t.dataset.rng) { S.editing[t.dataset.rng] = Number(t.value) / 100; clearTimeout(render.rg); render.rg = setTimeout(render, 60); }
   if (t.dataset.odd) { const s = sel(t.dataset.odd); const n = Number(t.value.replace(',', '.')); if (s && n === Number(s.odd)) delete S.oddEdits[s.id]; else S.oddEdits[t.dataset.odd] = t.value; clearTimeout(render.od); render.od = setTimeout(render, 500); }
   if (t.id === 'oddq') { S.oddQ = t.value; clearTimeout(render.q); render.q = setTimeout(render, 250); }
