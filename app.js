@@ -174,7 +174,7 @@ function vMercados() {
   if (S.cat === 'Jogadores') {
     body = `<p class="note">Gol contra não conta. Dá para combinar jogadores diferentes na mesma múltipla.</p>` + ['A', 'B'].map(t => playerTable(t)).join('');
   } else {
-    body = '<div class="list">' + S.markets.filter(m => m.category === S.cat).map(m => {
+    body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
       if (m.id === 'PE') return scoreBuilder(m);
       if (LINE_MARKETS[m.id]) return lineMarket(m);
       const ss = S.sels.filter(s => s.market_id === m.id);
@@ -184,21 +184,38 @@ function vMercados() {
   }
   return topbar() + hero(false) + `<nav class="chips" aria-label="Categorias">${chips}</nav>` + body + dock('mercados', true);
 }
+const ouRows = ss => groupBy(ss, s => s.id.split('-')[1].slice(1), s => s.id.split('-')[1][0] === 'O');
+const lineMid = unit => k => [(Number(k) / 10).toFixed(1).replace('.', ','), unit];
 const LINE_MARKETS = {
-  TG: { cols: ['MAIS DE', 'GOLS', 'MENOS DE'], rows: ss => groupBy(ss, s => s.id.split('-')[1].slice(1), s => s.id.split('-')[1][0] === 'O'), mid: k => [(Number(k) / 10).toFixed(1).replace('.', ','), 'gols'] },
+  TG: { cols: ['MAIS DE', 'GOLS', 'MENOS DE'], rows: ouRows, mid: lineMid('gols') },
+  G1T: { cols: ['MAIS DE', '1º TEMPO', 'MENOS DE'], rows: ouRows, mid: lineMid('gols no 1º tempo') },
+  TC: { cols: ['MAIS DE', 'CARTÕES', 'MENOS DE'], rows: ouRows, mid: lineMid('cartões') },
   A3: { cols: ['SIM', '', 'NÃO'], rows: ss => groupBy(ss, s => s.id.split('-')[0].slice(1), s => s.id.endsWith('-S')), mid: k => [k === '1' ? 'Ambos marcam' : `Ambos ${k}+`, k === '1' ? '1+ gol cada' : `${k}+ gols cada`] },
+  PG: { cols: ["PAPA JOHN'S", '', 'TROPA DO K'], rows: ss => [{ k: '1', l: ss.find(s => s.id === 'PG-A'), r: ss.find(s => s.id === 'PG-B') }], mid: () => ['1º gol', 'quem abre o placar'] },
 };
+const EVENT_MARKETS = { CV: ['Cartão vermelho', 'direto ou 2º amarelo'], PEN: ['Pênalti', 'convertido ou não'], GC: ['Gol contra', 'pelo menos 1'] };
 function groupBy(ss, keyOf, isLeft) {
   const g = {};
   for (const s of ss) { const k = keyOf(s); (g[k] = g[k] || {})[isLeft(s) ? 'l' : 'r'] = s; }
   return Object.keys(g).sort((a, b) => a - b).map(k => ({ k, ...g[k] }));
 }
+function lineRow(l, r, big, small) {
+  const dis = S.match.status !== 'open';
+  const btn = s => s ? `<button class="odd ${S.slip.includes(s.id) ? 'on' : ''}" data-act="pick" data-id="${s.id}" ${dis ? 'disabled' : ''} aria-pressed="${S.slip.includes(s.id)}" aria-label="${esc(s.label)}"><b>${fo(s.odd)}</b></button>` : '<span></span>';
+  const short = big.length < 5;
+  return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);gap:8px;align-items:center">${btn(l)}<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;border-radius:12px;background:#121215;border:1px dashed var(--line2);text-align:center;padding:4px"><span class="${short ? 'anton' : ''}" style="${short ? 'font-size:22px;line-height:1' : 'font-size:13px;font-weight:800;line-height:1.15'}">${esc(big)}</span><span style="font-size:10px;color:var(--mut2);margin-top:2px;line-height:1.2">${esc(small)}</span></div>${btn(r)}</div>`;
+}
+function lineHead(cols) {
+  return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);gap:8px;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px;text-align:center"><span>${cols[0]}</span><span>${cols[1]}</span><span>${cols[2]}</span></div>`;
+}
 function lineMarket(m) {
-  const cfg = LINE_MARKETS[m.id], ss = S.sels.filter(s => s.market_id === m.id), dis = S.match.status !== 'open';
-  const btn = (s, word) => s ? `<button class="odd ${S.slip.includes(s.id) ? 'on' : ''}" data-act="pick" data-id="${s.id}" ${dis ? 'disabled' : ''} aria-pressed="${S.slip.includes(s.id)}" aria-label="${esc(s.label)}"><b>${fo(s.odd)}</b></button>` : '<span></span>';
-  const rows = cfg.rows(ss).map(r => { const [big, small] = cfg.mid(r.k); return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr);gap:8px;align-items:center">${btn(r.l)}<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;border-radius:12px;background:#121215;border:1px dashed var(--line2);text-align:center;padding:4px"><span class="${big.length < 5 ? 'anton' : ''}" style="${big.length < 5 ? 'font-size:22px;line-height:1' : 'font-size:13px;font-weight:800;line-height:1.15'}">${esc(big)}</span><span style="font-size:10px;color:var(--mut2);margin-top:2px">${esc(small)}</span></div>${btn(r.r)}</div>`; }).join('');
-  return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr);gap:8px;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px;text-align:center"><span>${cfg.cols[0]}</span><span>${cfg.cols[1]}</span><span>${cfg.cols[2]}</span></div>${rows}</div>`;
+  const cfg = LINE_MARKETS[m.id], ss = S.sels.filter(s => s.market_id === m.id);
+  const rows = cfg.rows(ss).map(r => { const [big, small] = cfg.mid(r.k); return lineRow(r.l, r.r, big, small); }).join('');
+  return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>${lineHead(cfg.cols)}${rows}</div>`;
+}
+function eventsCard() {
+  const rows = Object.entries(EVENT_MARKETS).map(([id, [big, small]]) => lineRow(sel(id + '-S'), sel(id + '-N'), big, small)).join('');
+  return `<div class="card"><div class="mk"><h3>Vai ter no jogo?</h3><span>Cada linha é um mercado</span></div>${lineHead(['SIM', '', 'NÃO'])}${rows}</div>`;
 }
 function scoreBuilder(m) {
   const inSlip = S.slip.find(id => id.startsWith('PE-'));
