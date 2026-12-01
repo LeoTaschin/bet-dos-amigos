@@ -138,7 +138,7 @@ function hero(withScore) {
 }
 function dock(active, showSlip) {
   const n = S.slip.length;
-  const bar = showSlip && n && S.match.status === 'open' ? `<a href="#boletim" class="slipbar"><span style="display:flex;align-items:center;gap:10px"><span class="n">${n}</span><span style="display:flex;flex-direction:column;line-height:1.15;text-align:left"><b style="font-size:15px">Boletim</b><span style="font-size:12px;font-weight:600">${n > 1 ? 'Múltipla · odd ' + fo(slipOdd(S.slip)) : 'Simples · odd ' + fo(slipOdd(S.slip))}</span></span></span><b style="font-size:14px">Ver →</b></a>` : '';
+  const bar = showSlip && n && S.match.status === 'open' ? `<button class="slipbar" data-act="openslip" aria-haspopup="dialog"><span style="display:flex;align-items:center;gap:10px"><span class="n">${n}</span><span style="display:flex;flex-direction:column;line-height:1.15;text-align:left"><b style="font-size:15px">Boletim</b><span style="font-size:12px;font-weight:600">${n > 1 ? 'Múltipla · odd ' + fo(slipOdd(S.slip)) : 'Simples · odd ' + fo(slipOdd(S.slip))}</span></span></span><b style="font-size:14px">Abrir ↑</b></button>` : '';
   const a = (h, ic, t) => `<a href="#${h}" class="${active === h ? 'on' : ''}">${ic}${t}</a>`;
   return `<div class="dock">${bar}<nav class="nav" aria-label="Navegação">${a('mercados', ICON.mk, 'Mercados')}${a('apostas', ICON.bets, 'Minhas apostas')}${a('ranking', ICON.cup, 'Ranking')}</nav></div>`;
 }
@@ -285,10 +285,11 @@ function vAoVivo() {
   </div>` + dock('mercados', false);
 }
 
-function vBoletim() {
+function slipBody() {
   const ids = S.slip, n = ids.length;
-  if (S.match.status !== 'open') return pagehead('BOLETIM', 'mercados') + '<p class="empty">As apostas estão fechadas.</p>';
-  if (!n) return pagehead('BOLETIM', 'mercados') + `<p class="empty">Seu boletim está vazio.<br>Toque numa odd para adicionar.</p><div style="padding:0 14px"><a class="btn" href="#mercados">Ver mercados</a></div>`;
+  const headr = `<div class="shead"><div><h2 class="anton" style="margin:0;font-size:24px;letter-spacing:.5px">BOLETIM</h2><span style="font-size:12px;color:var(--mut2)">${n} seleç${n === 1 ? 'ão' : 'ões'}${n ? ' · saldo ' + fm(S.me.balance) : ''}</span></div><button class="x" data-act="closeslip" aria-label="Fechar boletim">${ICON.x}</button></div>`;
+  if (S.match.status !== 'open') return headr + '<p class="empty">As apostas estão fechadas.</p>';
+  if (!n) return headr + `<p class="empty">Seu boletim está vazio.<br>Toque numa odd para adicionar.</p>`;
   if (n === 1) S.mode = 'multi';
   const err = slipError(ids), stake = Number(S.stake) || 0;
   const total = S.mode === 'single' ? stake * n : stake;
@@ -297,13 +298,13 @@ function vBoletim() {
     return `<div class="leg ${bad ? 'bad' : ''}"><div class="bar" style="${bad ? '' : `background:${s.player_id ? COLOR[ply(s.player_id).team_id] : 'var(--gold)'}`}"></div><div class="t"><span>${esc(m.name)}</span><b>${esc(selLabel(s))}</b></div><span class="od">${fo(s.odd)}</span><button class="x" data-act="unpick" data-id="${s.id}" aria-label="Remover seleção">${ICON.x}</button></div>`; }).join('');
   const over = total > Number(S.me.balance);
   const canBet = !err && stake >= 1 && !over && !S.busy;
-  return pagehead('BOLETIM', 'mercados') + `
+  return headr + `
   ${n > 1 ? `<div class="seg" style="margin:0 14px"><button class="${S.mode === 'single' ? 'on' : ''}" data-act="mode" data-v="single">Simples (${n})</button><button class="${S.mode === 'multi' ? 'on' : ''}" data-act="mode" data-v="multi">Múltipla (${n})</button></div>` : ''}
-  <section style="display:flex;flex-direction:column;gap:10px;padding:14px">${legs}
+  <section style="display:flex;flex-direction:column;gap:10px;padding:4px 14px 14px">${legs}
     ${err ? `<div class="err" role="alert">${ICON.warn}<span><b>Combinação não permitida.</b> ${err.msg}</span></div>` : ''}
-    <button class="btn ghost" data-act="clear" style="min-height:44px">Limpar boletim</button>
+    <button class="btn ghost" data-act="clear" style="min-height:40px;font-size:13px">Limpar boletim</button>
   </section>
-  <section class="sheet">
+  <section class="sheet" style="margin-top:0;border-radius:0;border-top:1px solid var(--line);padding-bottom:calc(22px + env(safe-area-inset-bottom))">
     <label class="field"><span class="lb">${S.mode === 'single' && n > 1 ? 'VALOR POR APOSTA' : 'VALOR DA APOSTA'}</span>
       <div class="stake"><input id="stake" type="text" inputmode="decimal" value="${esc(S.stake)}" aria-label="Valor em moedas"><span style="font-size:13px;color:#C9B47A;font-weight:600">moedas</span></div></label>
     <div style="display:flex;gap:8px"><button class="qk" data-act="qk" data-v="5">5</button><button class="qk" data-act="qk" data-v="10">10</button><button class="qk" data-act="qk" data-v="25">25</button><button class="qk" data-act="qk" data-v="all">Tudo</button></div>
@@ -480,15 +481,29 @@ function vOdds() {
 // ===== Roteamento e render =====
 const PUBLIC = ['mercados', 'boletim', 'apostas', 'ranking', 'regras'];
 function route() { const h = location.hash.slice(1); return h || 'mercados'; }
+function renderSheet() {
+  const w = document.getElementById('sheet'), bodyEl = document.getElementById('sheetbody');
+  const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds'].includes(route());
+  if (want) {
+    bodyEl.innerHTML = slipBody();
+    if (w.hidden) { w.hidden = false; document.body.style.overflow = 'hidden'; requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open'))); }
+  } else if (!w.hidden && !w.classList.contains('closing')) {
+    w.classList.remove('open'); w.classList.add('closing'); document.body.style.overflow = '';
+    setTimeout(() => { w.hidden = true; w.classList.remove('closing'); w.querySelector('.panel').style.transform = ''; }, 280);
+  }
+}
+function openSlip() { S.slipOpen = true; renderSheet(); setTimeout(() => { const x = document.querySelector('#sheet .x'); if (x) x.focus({ preventScroll: true }); }, 300); }
+function closeSlip() { S.slipOpen = false; renderSheet(); }
 function render() {
   const r = route(), app = document.getElementById('app');
   const y = window.scrollY, same = render.last === r + (S.editing ? S.editing.id : '');
   let html;
   if (['admin', 'elenco', 'odds'].includes(r)) html = !S.adminPin ? vAdminGate() : r === 'admin' ? vAdmin() : r === 'elenco' ? vElenco() : vOdds();
   else if (!S.me) html = vLogin();
-  else html = ({ mercados: vMercados, boletim: vBoletim, apostas: vApostas, ranking: vRanking, regras: vRegras }[r] || vMercados)();
+  else html = ({ mercados: vMercados, apostas: vApostas, ranking: vRanking, regras: vRegras }[r] || vMercados)();
   const active = document.activeElement, aid = active && (active.id || active.dataset.odd);
   app.innerHTML = html;
+  renderSheet();
   if (aid) { const el = document.getElementById(aid) || document.querySelector(`[data-odd="${aid}"]`); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'range') { const l = el.value.length; try { el.setSelectionRange(l, l); } catch (e) {} } } }
   window.scrollTo(0, same ? y : 0); render.last = r + (S.editing ? S.editing.id : '');
 }
@@ -545,8 +560,10 @@ document.addEventListener('click', async ev => {
       if (had) { S.slip = S.slip.filter(x => x !== had); S.slip.push(`PE-${S.pe.a}-${S.pe.b}`); save('bet_slip', S.slip); }
       render(); break;
     }
-    case 'unpick': S.slip = S.slip.filter(x => x !== id); save('bet_slip', S.slip); render(); break;
-    case 'clear': S.slip = []; save('bet_slip', S.slip); location.hash = 'mercados'; break;
+    case 'unpick': S.slip = S.slip.filter(x => x !== id); save('bet_slip', S.slip); if (!S.slip.length) S.slipOpen = false; render(); break;
+    case 'clear': S.slip = []; save('bet_slip', S.slip); closeSlip(); render(); break;
+    case 'openslip': openSlip(); break;
+    case 'closeslip': closeSlip(); break;
     case 'mode': S.mode = v; render(); break;
     case 'qk': { const n = S.slip.length, bal = Number(S.me.balance); S.stake = v === 'all' ? Math.floor((S.mode === 'single' ? bal / n : bal) * 100) / 100 : Number(v); render(); break; }
     case 'bet': {
@@ -555,8 +572,8 @@ document.addEventListener('click', async ev => {
       await act(async () => {
         if (S.mode === 'single' && ids.length > 1) { for (const x of ids) await rpc('place_bet', { p_name: S.me.name, p_pin: S.me.pin, p_stake: stake, p_selection_ids: [x] }); }
         else await rpc('place_bet', { p_name: S.me.name, p_pin: S.me.pin, p_stake: stake, p_selection_ids: ids });
-        S.slip = []; save('bet_slip', S.slip); location.hash = 'apostas';
-      }, 'Aposta feita! Boa sorte.');
+        S.slip = []; save('bet_slip', S.slip); S.slipOpen = false;
+      }, 'Aposta feita! Veja em Minhas apostas.');
       break;
     }
     case 'share': {
@@ -595,7 +612,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
-  if (t.id === 'stake') { S.stake = t.value.replace(/[^0-9.,]/g, ''); clearTimeout(render.st); render.st = setTimeout(render, 350); }
+  if (t.id === 'stake') { S.stake = t.value.replace(/[^0-9.,]/g, ''); clearTimeout(render.st); render.st = setTimeout(() => { const pos = t.selectionStart; renderSheet(); const el = document.getElementById('stake'); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(pos, pos); } catch (e) {} } }, 300); }
   if (t.dataset.rng) { S.editing[t.dataset.rng] = Number(t.value) / 100; clearTimeout(render.rg); render.rg = setTimeout(render, 60); }
   if (t.dataset.odd) { const s = sel(t.dataset.odd); const n = Number(t.value.replace(',', '.')); if (s && n === Number(s.odd)) delete S.oddEdits[s.id]; else S.oddEdits[t.dataset.odd] = t.value; clearTimeout(render.od); render.od = setTimeout(render, 500); }
   if (t.id === 'oddq') { S.oddQ = t.value; clearTimeout(render.q); render.q = setTimeout(render, 250); }
@@ -621,10 +638,18 @@ document.addEventListener('submit', async ev => {
     await act(async () => { await rpc('admin_update_player', { p_pin: S.adminPin, p_player: e.id, p_name: e.name, p_shirt: e.shirt, p_position: e.position, p_profile: e.profile, p_slot: e.slot, p_goal_share: e.g, p_assist_share: e.a, p_card_prob: e.c }); S.editing = null; }, 'Jogador salvo');
   }
 });
-window.addEventListener('hashchange', () => { S.editing = null; S.tapConfirm = null; refresh(); render(); });
+window.addEventListener('hashchange', () => { S.editing = null; S.tapConfirm = null; if (route() === 'boletim') { history.replaceState(null, '', '#mercados'); S.slipOpen = true; } refresh(); render(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.slipOpen) closeSlip(); });
+{ // arrastar o boletim para baixo fecha
+  let y0 = null, dy = 0; const panel = () => document.querySelector('#sheet .panel');
+  document.addEventListener('touchstart', e => { const h = e.target.closest('#sheet .grab, #sheet .shead'); if (h) { y0 = e.touches[0].clientY; dy = 0; panel().style.transition = 'none'; } }, { passive: true });
+  document.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); panel().style.transform = `translateY(${dy}px)`; }, { passive: true });
+  document.addEventListener('touchend', () => { if (y0 == null) return; const p = panel(); p.style.transition = ''; y0 = null; if (dy > 90) closeSlip(); else p.style.transform = ''; });
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 // ===== Início =====
+if (route() === 'boletim') { history.replaceState(null, '', '#mercados'); S.slipOpen = true; }
 refresh(true).then(render);
 setInterval(() => { if (!document.hidden) refresh(); }, 8000);
 }
