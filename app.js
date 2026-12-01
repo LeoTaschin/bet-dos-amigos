@@ -177,6 +177,7 @@ function vMercados() {
     body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
       if (m.id === 'PE') return scoreBuilder(m);
       if (LINE_MARKETS[m.id]) return lineMarket(m);
+      if (m.id === 'IF') return htftMatrix(m);
       const ss = S.sels.filter(s => s.market_id === m.id);
       const cols = ss.length === 2 || ss.length === 4 || ss.length === 8 ? 'g2' : 'g3';
       return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div><div class="${cols}">${ss.map(s => oddBtn(s)).join('')}</div></div>`;
@@ -216,6 +217,23 @@ function lineMarket(m) {
 function eventsCard() {
   const rows = Object.entries(EVENT_MARKETS).map(([id, [big, small]]) => lineRow(sel(id + '-S'), sel(id + '-N'), big, small)).join('');
   return `<div class="card"><div class="mk"><h3>Vai ter no jogo?</h3><span>Cada linha é um mercado</span></div>${lineHead(['SIM', '', 'NÃO'])}${rows}</div>`;
+}
+function htftMatrix(m) {
+  const dis = S.match.status !== 'open';
+  const lab = k => k === 'X' ? '<span class="anton" style="font-size:15px;color:var(--mut)">EMP</span>' : `<img src="${IMG[k]}" alt="${tshort(k)}" style="width:30px;height:30px;object-fit:contain">`;
+  const name = k => k === 'X' ? 'Empate' : tshort(k);
+  const head = ['A', 'X', 'B'].map(k => `<div style="display:flex;justify-content:center">${lab(k)}</div>`).join('');
+  const rows = ['A', 'X', 'B'].map(h => `<div style="display:flex;align-items:center;justify-content:center">${lab(h)}</div>` + ['A', 'X', 'B'].map(f => {
+    const s = sel(`IF-${h}-${f}`); if (!s) return '<span></span>';
+    const on = S.slip.includes(s.id);
+    return `<button class="o ${on ? 'on' : ''}" style="height:48px;font-size:15px;${h === f ? '' : 'opacity:.92'}" data-act="pick" data-id="${s.id}" ${dis ? 'disabled' : ''} aria-pressed="${on}" aria-label="Intervalo ${name(h)}, final ${name(f)}">${fo(s.odd)}</button>`;
+  }).join('')).join('');
+  return `<div class="card"><div class="mk"><h3>Intervalo / Final</h3><span>Acerte os dois</span></div>
+    <div style="display:grid;grid-template-columns:56px repeat(3,minmax(0,1fr));gap:8px;align-items:center">
+      <span></span><span style="grid-column:span 3;text-align:center;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px">RESULTADO FINAL</span>
+      <span style="font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px;line-height:1.2;text-align:center">INTER-<br>VALO</span>${head}
+      ${rows}
+    </div></div>`;
 }
 function scoreBuilder(m) {
   const inSlip = S.slip.find(id => id.startsWith('PE-'));
