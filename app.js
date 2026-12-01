@@ -4,7 +4,7 @@
 const SB = 'https://jirslsjllmlvlgnljxst.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImppcnNsc2psbG1sdmxnbmxqeHN0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNDE0NTQsImV4cCI6MjExMTcxNzQ1NH0.hV2a_pKV1L4-HK8osp3y4_Uy8Qf2ij7RZURRDkBdkBU';
 const HDR = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
-const CATS = ['Resultado', 'Gols', 'Tempo', 'Eventos', 'Jogadores'];
+const CATS = ['Resultado', 'Gols', 'Tempo', 'Cartões', 'Eventos', 'Jogadores'];
 const POSITIONS = ['Goleiro', 'Zagueiro', 'Volante', 'Meia', 'Ala', 'Atacante'];
 const PROFILES = [
   { k: 'Artilheiro', d: 'Faz boa parte dos gols', g: .45, a: .15, c: .08 },
@@ -27,7 +27,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -177,6 +177,7 @@ function vMercados() {
     body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
       if (m.id === 'PE') return scoreBuilder(m);
       if (SLIDERS[m.id]) return sliderMarket(m);
+      if (m.id === 'CV') return `<div class="card"><div class="mk"><h3>Cartão vermelho</h3><span>Direto ou 2º amarelo, de qualquer time</span></div>${lineHead(['SIM', '', 'NÃO'])}${lineRow(sel('CV-S'), sel('CV-N'), 'Vermelho', 'vai ter?')}</div>`;
       if (LINE_MARKETS[m.id]) return lineMarket(m);
       if (m.id === 'IF') return htftMatrix(m);
       if (m.id === 'MV') return marginMarket(m);
@@ -196,7 +197,7 @@ const LINE_MARKETS = {
   A3: { cols: ['SIM', '', 'NÃO'], rows: ss => groupBy(ss, s => s.id.split('-')[0].slice(1), s => s.id.endsWith('-S')), mid: k => [k === '1' ? 'Ambos marcam' : `Ambos ${k}+`, k === '1' ? '1+ gol cada' : `${k}+ gols cada`] },
   PG: { cols: ["PAPA JOHN'S", '', 'TROPA DO K'], rows: ss => [{ k: '1', l: ss.find(s => s.id === 'PG-A'), r: ss.find(s => s.id === 'PG-B') }], mid: () => ['1º gol', 'quem abre o placar'] },
 };
-const EVENT_MARKETS = { CV: ['Cartão vermelho', 'direto ou 2º amarelo'], PEN: ['Pênalti', 'convertido ou não'], GC: ['Gol contra', 'pelo menos 1'] };
+const EVENT_MARKETS = { PEN: ['Pênalti', 'convertido ou não'], GC: ['Gol contra', 'pelo menos 1'] };
 function groupBy(ss, keyOf, isLeft) {
   const g = {};
   for (const s of ss) { const k = keyOf(s); (g[k] = g[k] || {})[isLeft(s) ? 'l' : 'r'] = s; }
@@ -218,7 +219,7 @@ function lineMarket(m) {
 }
 function eventsCard() {
   const rows = Object.entries(EVENT_MARKETS).map(([id, [big, small]]) => lineRow(sel(id + '-S'), sel(id + '-N'), big, small)).join('');
-  return `<div class="card"><div class="mk"><h3>Vai ter no jogo?</h3><span>Cada linha é um mercado</span></div>${lineHead(['SIM', '', 'NÃO'])}${rows}</div>`;
+  return `<div class="card"><div class="mk"><h3>Vai ter no jogo?</h3><span>Pênalti e gol contra, de qualquer time</span></div>${lineHead(['SIM', '', 'NÃO'])}${rows}</div>`;
 }
 function marginMarket(m) {
   const rows = [['1', 'por 1', 'gol de diferença'], ['2', 'por 2', 'gols de diferença'], ['3', 'por 3+', 'gols ou mais']]
@@ -251,6 +252,8 @@ function htftMatrix(m) {
 const SLIDERS = {
   TG: { min: 0, max: 11, id: (i, l) => `TG-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(4, -1), big: i => `${i},5`, small: () => 'gols no jogo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '11,5'] },
   G1T: { min: 0, max: 6, id: (i, l) => `G1T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(5, -1), big: i => `${i},5`, small: () => 'gols no 1º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '6,5'] },
+  TC: { min: 0, max: 6, id: (i, l) => `TC-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(4, -1), big: i => `${i},5`, small: () => 'cartões no jogo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '6,5'] },
+  TC1T: { min: 0, max: 4, id: (i, l) => `TC1T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(6, -1), big: i => `${i},5`, small: () => 'cartões no 1º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '4,5'] },
   A3: { min: 1, max: 5, id: (i, l) => `A${i}-${l ? 'S' : 'N'}`, of: id => +id.split('-')[0].slice(1), big: i => `${i}+`, small: i => i === 1 ? 'gol de cada time' : 'gols de cada time', bl: i => i === 1 ? 'Sim, os dois marcam' : `Sim, os dois fazem ${i}+`, br: () => 'Não', ends: ['1+', '5+'] },
 };
 function sliderMarket(m) {
