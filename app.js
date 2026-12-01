@@ -27,7 +27,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -250,6 +250,7 @@ function htftMatrix(m) {
 }
 const SLIDERS = {
   TG: { min: 0, max: 11, id: (i, l) => `TG-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(4, -1), big: i => `${i},5`, small: () => 'gols no jogo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '11,5'] },
+  G1T: { min: 0, max: 6, id: (i, l) => `G1T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(5, -1), big: i => `${i},5`, small: () => 'gols no 1º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '6,5'] },
   A3: { min: 1, max: 5, id: (i, l) => `A${i}-${l ? 'S' : 'N'}`, of: id => +id.split('-')[0].slice(1), big: i => `${i}+`, small: i => i === 1 ? 'gol de cada time' : 'gols de cada time', bl: i => i === 1 ? 'Sim, os dois marcam' : `Sim, os dois fazem ${i}+`, br: () => 'Não', ends: ['1+', '5+'] },
 };
 function sliderMarket(m) {
