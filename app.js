@@ -176,12 +176,29 @@ function vMercados() {
   } else {
     body = '<div class="list">' + S.markets.filter(m => m.category === S.cat).map(m => {
       if (m.id === 'PE') return scoreBuilder(m);
+      if (LINE_MARKETS[m.id]) return lineMarket(m);
       const ss = S.sels.filter(s => s.market_id === m.id);
       const cols = ss.length === 2 || ss.length === 4 || ss.length === 8 ? 'g2' : 'g3';
       return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div><div class="${cols}">${ss.map(s => oddBtn(s)).join('')}</div></div>`;
     }).join('') + '</div>';
   }
   return topbar() + hero(false) + `<nav class="chips" aria-label="Categorias">${chips}</nav>` + body + dock('mercados', true);
+}
+const LINE_MARKETS = {
+  TG: { cols: ['MAIS DE', 'GOLS', 'MENOS DE'], rows: ss => groupBy(ss, s => s.id.split('-')[1].slice(1), s => s.id.split('-')[1][0] === 'O'), mid: k => [(Number(k) / 10).toFixed(1).replace('.', ','), 'gols'] },
+  A3: { cols: ['SIM', '', 'NÃO'], rows: ss => groupBy(ss, s => s.id.split('-')[0].slice(1), s => s.id.endsWith('-S')), mid: k => [k === '1' ? 'Ambos marcam' : `Ambos ${k}+`, k === '1' ? '1+ gol cada' : `${k}+ gols cada`] },
+};
+function groupBy(ss, keyOf, isLeft) {
+  const g = {};
+  for (const s of ss) { const k = keyOf(s); (g[k] = g[k] || {})[isLeft(s) ? 'l' : 'r'] = s; }
+  return Object.keys(g).sort((a, b) => a - b).map(k => ({ k, ...g[k] }));
+}
+function lineMarket(m) {
+  const cfg = LINE_MARKETS[m.id], ss = S.sels.filter(s => s.market_id === m.id), dis = S.match.status !== 'open';
+  const btn = (s, word) => s ? `<button class="odd ${S.slip.includes(s.id) ? 'on' : ''}" data-act="pick" data-id="${s.id}" ${dis ? 'disabled' : ''} aria-pressed="${S.slip.includes(s.id)}" aria-label="${esc(s.label)}"><b>${fo(s.odd)}</b></button>` : '<span></span>';
+  const rows = cfg.rows(ss).map(r => { const [big, small] = cfg.mid(r.k); return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr);gap:8px;align-items:center">${btn(r.l)}<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;border-radius:12px;background:#121215;border:1px dashed var(--line2);text-align:center;padding:4px"><span class="${big.length < 5 ? 'anton' : ''}" style="${big.length < 5 ? 'font-size:22px;line-height:1' : 'font-size:13px;font-weight:800;line-height:1.15'}">${esc(big)}</span><span style="font-size:10px;color:var(--mut2);margin-top:2px">${esc(small)}</span></div>${btn(r.r)}</div>`; }).join('');
+  return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 108px minmax(0,1fr);gap:8px;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px;text-align:center"><span>${cfg.cols[0]}</span><span>${cfg.cols[1]}</span><span>${cfg.cols[2]}</span></div>${rows}</div>`;
 }
 function scoreBuilder(m) {
   const inSlip = S.slip.find(id => id.startsWith('PE-'));
@@ -332,7 +349,7 @@ function vRegras() {
   return pagehead('COMO FUNCIONA', 'mercados') + `<p class="note" style="margin-top:0">Regras da bet do Papa John's × Tropa do K. Leu, apostou, não reclama.</p><div class="list">
   ${it(1, 'Moedas', p('Todo mundo começa com <b style="color:var(--gold)">100 moedas</b> fictícias. Aposta mínima de 1 moeda. Quem terminar com mais leva.'))}
   ${it(2, 'Simples ou múltipla', p('Na <b>simples</b> você aposta em cada seleção separado. Na <b>múltipla</b> junta até <b>5</b>: as odds se multiplicam, mas precisa acertar todas. O retorno máximo da múltipla é <b>50x</b> o valor apostado.'))}
-  ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou "ambos 3+"', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
+  ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado, inclusive linhas diferentes de total de gols ou de ambos marcam (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou ambos marcam', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
   ${it(6, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
