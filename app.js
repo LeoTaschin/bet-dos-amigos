@@ -178,6 +178,7 @@ function vMercados() {
       if (m.id === 'PE') return scoreBuilder(m);
       if (LINE_MARKETS[m.id]) return lineMarket(m);
       if (m.id === 'IF') return htftMatrix(m);
+      if (m.id === 'MV') return marginMarket(m);
       const ss = S.sels.filter(s => s.market_id === m.id);
       const cols = ss.length === 2 || ss.length === 4 || ss.length === 8 ? 'g2' : 'g3';
       return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div><div class="${cols}">${ss.map(s => oddBtn(s)).join('')}</div></div>`;
@@ -217,6 +218,17 @@ function lineMarket(m) {
 function eventsCard() {
   const rows = Object.entries(EVENT_MARKETS).map(([id, [big, small]]) => lineRow(sel(id + '-S'), sel(id + '-N'), big, small)).join('');
   return `<div class="card"><div class="mk"><h3>Vai ter no jogo?</h3><span>Cada linha é um mercado</span></div>${lineHead(['SIM', '', 'NÃO'])}${rows}</div>`;
+}
+function marginMarket(m) {
+  const rows = [['1', 'por 1', 'gol de diferença'], ['2', 'por 2', 'gols de diferença'], ['3', 'por 3+', 'gols ou mais']]
+    .map(([k, big, small]) => lineRow(sel('MV-A' + k), sel('MV-B' + k), big, small)).join('');
+  const x = sel('MV-X'), on = x && S.slip.includes(x.id), dis = S.match.status !== 'open';
+  const head = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);gap:8px;align-items:center;text-align:center">
+    <span style="display:flex;align-items:center;justify-content:center;gap:6px;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px"><img src="papa.png" alt="" style="width:22px;height:22px;object-fit:contain">VENCE</span>
+    <span style="font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px">DIFERENÇA</span>
+    <span style="display:flex;align-items:center;justify-content:center;gap:6px;font:700 10px Inter,sans-serif;color:var(--mut2);letter-spacing:.5px">VENCE<img src="tropa.png" alt="" style="width:22px;height:22px;object-fit:contain"></span></div>`;
+  return `<div class="card"><div class="mk"><h3>Margem de vitória</h3><span>Quem vence e por quanto</span></div>${head}${rows}
+    ${x ? `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${x.id}" ${dis ? 'disabled' : ''} aria-pressed="${on}" style="flex-direction:row;justify-content:space-between;padding:0 16px;min-height:48px"><small style="font-size:13px;font-weight:700;color:inherit">Empate</small><b>${fo(x.odd)}</b></button>` : ''}</div>`;
 }
 function htftMatrix(m) {
   const dis = S.match.status !== 'open';
