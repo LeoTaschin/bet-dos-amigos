@@ -27,7 +27,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -175,12 +175,34 @@ function vMercados() {
     body = `<p class="note">Gol contra não conta. Dá para combinar jogadores diferentes na mesma múltipla.</p>` + ['A', 'B'].map(t => playerTable(t)).join('');
   } else {
     body = '<div class="list">' + S.markets.filter(m => m.category === S.cat).map(m => {
+      if (m.id === 'PE') return scoreBuilder(m);
       const ss = S.sels.filter(s => s.market_id === m.id);
       const cols = ss.length === 2 || ss.length === 4 || ss.length === 8 ? 'g2' : 'g3';
       return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div><div class="${cols}">${ss.map(s => oddBtn(s)).join('')}</div></div>`;
     }).join('') + '</div>';
   }
   return topbar() + hero(false) + `<nav class="chips" aria-label="Categorias">${chips}</nav>` + body + dock('mercados', true);
+}
+function scoreBuilder(m) {
+  const inSlip = S.slip.find(id => id.startsWith('PE-'));
+  if (inSlip) { const [, a, b] = inSlip.split('-'); S.pe = { a: +a, b: +b }; }
+  const id = `PE-${S.pe.a}-${S.pe.b}`, s = sel(id), on = S.slip.includes(id), dis = S.match.status !== 'open';
+  const ctl = (t, n) => `<div style="display:flex;align-items:center;gap:8px">
+    <button class="qk" style="flex:none;width:44px;font-size:22px" data-act="pe" data-t="${t}" data-d="-1" ${n <= 0 || dis ? 'disabled' : ''} aria-label="Menos um gol ${tshort(t)}">−</button>
+    <span class="anton" style="width:40px;text-align:center;font-size:40px;line-height:1">${n}</span>
+    <button class="qk" style="flex:none;width:44px;font-size:22px" data-act="pe" data-t="${t}" data-d="1" ${n >= 9 || dis ? 'disabled' : ''} aria-label="Mais um gol ${tshort(t)}">+</button></div>`;
+  const top = S.sels.filter(x => x.market_id === 'PE').sort((x, y) => x.odd - y.odd).slice(0, 6);
+  return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>Monte o placar com + e −</span></div>
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><img src="papa.png" alt="" style="width:44px;height:44px;object-fit:contain"><span style="font-size:11px;font-weight:700;color:var(--mut)">PAPA JOHN'S</span>${ctl('a', S.pe.a)}</div>
+      <span class="anton" style="font-size:22px;color:#5F5D66">x</span>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><img src="tropa.png" alt="" style="width:44px;height:44px;object-fit:contain"><span style="font-size:11px;font-weight:700;color:var(--mut)">TROPA DO K</span>${ctl('b', S.pe.b)}</div>
+    </div>
+    <button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${id}" ${dis || !s ? 'disabled' : ''} style="flex-direction:row;justify-content:space-between;padding:0 16px;min-height:56px" aria-pressed="${on}">
+      <small style="font-size:14px;font-weight:700;color:inherit">${on ? '✓ No boletim · ' : ''}${S.pe.a} x ${S.pe.b}</small><b style="font-size:20px">${s ? fo(s.odd) : '—'}</b></button>
+    <div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:11px;color:var(--mut2);font-weight:600">MAIS PROVÁVEIS</span>
+      <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${top.map(x => { const [, a, b] = x.id.split('-'); return `<button class="chip" style="height:34px;padding:0 10px;font-size:12px" data-act="peset" data-a="${a}" data-b="${b}">${a} x ${b} · <b style="color:var(--gold)">${fo(x.odd)}</b></button>`; }).join('')}</div></div>
+  </div>`;
 }
 function playerTable(t) {
   const rows = S.players.filter(p => p.team_id === t).map(p => {
@@ -310,7 +332,7 @@ function vRegras() {
   return pagehead('COMO FUNCIONA', 'mercados') + `<p class="note" style="margin-top:0">Regras da bet do Papa John's × Tropa do K. Leu, apostou, não reclama.</p><div class="list">
   ${it(1, 'Moedas', p('Todo mundo começa com <b style="color:var(--gold)">100 moedas</b> fictícias. Aposta mínima de 1 moeda. Quem terminar com mais leva.'))}
   ${it(2, 'Simples ou múltipla', p('Na <b>simples</b> você aposta em cada seleção separado. Na <b>múltipla</b> junta até <b>5</b>: as odds se multiplicam, mas precisa acertar todas. O retorno máximo da múltipla é <b>50x</b> o valor apostado.'))}
-  ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado (menos nos de jogador)', 'Placar exato com resultado, dupla chance, margem, total de gols ou "ambos 3+"', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
+  ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou "ambos 3+"', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
   ${it(6, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
@@ -457,6 +479,19 @@ document.addEventListener('click', async ev => {
       if (S.slip.includes(id)) S.slip = S.slip.filter(x => x !== id);
       else { if (S.slip.length >= (S.params ? S.params.max_legs : 5)) { toast('Máximo de 5 seleções no boletim', true); return; } S.slip.push(id); }
       save('bet_slip', S.slip); render(); break;
+    }
+    case 'pe': {
+      const k = b.dataset.t, n = Math.max(0, Math.min(9, S.pe[k] + Number(b.dataset.d)));
+      const had = S.slip.find(x => x.startsWith('PE-'));
+      S.pe[k] = n;
+      if (had) { S.slip = S.slip.filter(x => x !== had); S.slip.push(`PE-${S.pe.a}-${S.pe.b}`); save('bet_slip', S.slip); }
+      render(); break;
+    }
+    case 'peset': {
+      const had = S.slip.find(x => x.startsWith('PE-'));
+      S.pe = { a: +b.dataset.a, b: +b.dataset.b };
+      if (had) { S.slip = S.slip.filter(x => x !== had); S.slip.push(`PE-${S.pe.a}-${S.pe.b}`); save('bet_slip', S.slip); }
+      render(); break;
     }
     case 'unpick': S.slip = S.slip.filter(x => x !== id); save('bet_slip', S.slip); render(); break;
     case 'clear': S.slip = []; save('bet_slip', S.slip); location.hash = 'mercados'; break;
