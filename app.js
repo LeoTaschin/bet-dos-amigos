@@ -16,6 +16,7 @@ const PROFILES = [
   { k: 'Bagre', d: 'A bola não para no pé', g: .05, a: .05, c: .12 },
   { k: 'Esquentado', d: 'Costuma levar cartão', g: .06, a: .07, c: .30 },
   { k: 'Goleiro', d: 'Fica no gol', g: .03, a: .04, c: .04 },
+  { k: 'Reserva', d: 'Começa no banco', g: .03, a: .03, c: .06 },
 ];
 const IMG = { A: 'papa.png', B: 'tropa.png' };
 const COLOR = { A: '#0F6B3A', B: '#C8102E' };
@@ -497,7 +498,8 @@ function vElenco() {
   <div class="g2" style="margin:4px 14px 0">${['A', 'B'].map(x => `<button data-act="elteam" data-v="${x}" style="display:flex;align-items:center;gap:8px;min-height:56px;border-radius:14px;border:${t === x ? `2px solid ${COLOR[x]}` : '1px solid var(--line2)'};background:${t === x ? (x === 'A' ? '#0F1F16' : '#1F0F12') : 'var(--card)'};color:${t === x ? 'var(--ink)' : 'var(--mut)'};padding:0 10px;font-weight:700;font-size:14px"><img src="${IMG[x]}" alt="" style="width:34px;height:34px;object-fit:contain">${tshort(x)}</button>`).join('')}</div>
   <div style="margin:14px 14px 4px;display:flex;flex-direction:column;gap:8px"><div class="row" style="font-size:12px"><span style="color:var(--mut);font-weight:600">Nomes preenchidos</span><b>${named} de ${list.length}</b></div><div style="height:8px;border-radius:99px;background:var(--card2);overflow:hidden"><div style="width:${named / list.length * 100}%;height:100%;background:${COLOR[t]};border-radius:99px"></div></div></div>
   <div class="list">${list.map(p => { const [k, o] = main(p); return `<button class="pl ${p.name ? '' : 'empty'}" data-act="editp" data-id="${p.id}"><span class="nb" style="width:38px;height:38px;font-size:15px;background:${p.name ? COLOR[t] : 'var(--card2)'};color:${p.name ? '#fff' : 'var(--mut2)'}">${esc(p.shirt || (p.position === 'Goleiro' ? 'GK' : p.sort + 1))}</span><span style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="${p.name ? 'font-weight:700;font-size:15px' : 'font-size:14px;color:var(--mut2);font-style:italic'}">${esc(p.name || 'Sem nome ainda')}</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="pf">${esc(p.slot)}</span><span style="font-size:11px;color:var(--mut2)">${esc(p.position || '')} · ${k} <b style="color:var(--gold)">${o ? fo(o) : '—'}</b></span></span></span><span style="color:var(--mut2)">›</span></button>`; }).join('')}
-  ${Math.abs(sum - 1) > 0.005 ? `<div class="err">${ICON.warn}<span>Os % de gols de ${tshort(t)} somam <b>${Math.round(sum * 100)}%</b>. O ideal é 100%: ajuste os jogadores.</span></div>` : `<p class="note" style="margin:0">7 na linha + goleiro. O perfil de cada um define as odds de gol, assistência e cartão.</p>`}
+  <button class="btn ghost" data-act="addp" data-v="${t}" ${S.busy ? 'disabled' : ''} style="border-style:dashed">+ Adicionar jogador (reserva) em ${tshort(t)}</button>
+  ${Math.abs(sum - 1) > 0.005 ? `<div class="err">${ICON.warn}<span>Os % de gols de ${tshort(t)} somam <b>${Math.round(sum * 100)}%</b>. O ideal é 100%: ajuste os jogadores.</span></div>` : `<p class="note" style="margin:0">O perfil de cada um define as odds de gol, assistência e cartão. Reservas entram nos mercados e nos eventos do jogo.</p>`}
   ${S.match.status !== 'open' ? `<div class="info">${ICON.info}<span>Com as apostas travadas, dá para trocar nomes, mas as odds não mudam mais.</span></div>` : ''}</div>`;
 }
 function vJogador() {
@@ -513,6 +515,7 @@ function vJogador() {
       ${r('g', '% dos gols do time', e.g, 70, 'MG')}${r('a', '% das assistências', e.a, 60, 'AS')}${r('c', 'Chance de cartão', e.c, 60, 'CT')}</section>
     ${Math.abs(sum - 1) > 0.005 ? `<div class="err">${ICON.warn}<span>Com esse valor, os % de gols do time somam <b>${Math.round(sum * 100)}%</b>. O ideal é 100%.</span></div>` : `<div class="info">${ICON.info}<span>Os % de gols do time somam <b style="color:var(--ink)">100%</b>.</span></div>`}
     <div class="g2"><button type="button" class="btn ghost" data-act="canceledit">Cancelar</button><button class="btn" ${S.busy ? 'disabled' : ''}>Salvar jogador</button></div>
+    ${Number(e.id.slice(1)) > 8 ? `<button type="button" class="btn ghost" data-act="rmp" style="color:var(--bad);border-color:#5C2A1E">${S.tapConfirm === 'rmp' ? 'Toque de novo para remover' : 'Remover jogador'}</button>` : ''}
   </form>`;
 }
 function vOdds() {
@@ -587,7 +590,7 @@ async function act(fn, okMsg) {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, id = b.dataset.id;
-  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev') S.tapConfirm = null;
+  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp') S.tapConfirm = null;
   switch (a) {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
@@ -651,6 +654,8 @@ document.addEventListener('click', async ev => {
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
     case 'adminout': S.adminPin = null; saveS('bet_admin', null); location.hash = 'mercados'; break;
     case 'elteam': S.elencoTeam = v; render(); break;
+    case 'addp': await act(async () => { const pid = await rpc('admin_add_player', { p_pin: S.adminPin, p_team: v }); await loadPublic(); const p = ply(pid); if (p) S.editing = { id: pid, name: '', shirt: '', position: p.position, prof: 'Reserva', slot: p.slot, profile: p.profile, g: Number(p.goal_share), a: Number(p.assist_share), c: Number(p.card_prob) }; }, 'Jogador adicionado: coloque o nome'); break;
+    case 'rmp': if (S.tapConfirm !== 'rmp') { S.tapConfirm = 'rmp'; render(); return; } S.tapConfirm = null; { const pid = S.editing.id; await act(async () => { await rpc('admin_remove_player', { p_pin: S.adminPin, p_player: pid }); S.editing = null; S.slip = S.slip.filter(x => !x.endsWith('-' + pid)); save('bet_slip', S.slip); }, 'Jogador removido'); } break;
     case 'editp': { const p = ply(id), prof = PROFILES.find(x => p.slot.startsWith(x.k)); S.editing = { id, name: p.name || '', shirt: p.shirt || '', position: p.position, prof: prof ? prof.k : '', slot: p.slot, profile: p.profile, g: Number(p.goal_share), a: Number(p.assist_share), c: Number(p.card_prob) }; render(); break; }
     case 'canceledit': S.editing = null; render(); break;
     case 'ppos': S.editing.position = v; render(); break;
