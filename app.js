@@ -412,8 +412,10 @@ function betCard(b) {
   const st = b.status === 'won' ? 'border-color:#1F5A3A;background:#111A15' : b.status === 'lost' ? 'opacity:.75' : '';
   return `<article class="card" style="${st}"><div class="ln"><span class="tag ${tags[0]}">${b.status === 'pending' ? kind + ' · ' : ''}${tags[1]}</span><span style="font-size:12px;color:var(--mut2)">${t}</span></div>${legs}
   <div class="ft"><span>Apostou <b style="color:var(--ink)">${fm(b.stake)}</b>${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span>${b.status === 'pending' ? `Retorno <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `Recebeu <b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}</span></div>
-  ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100, ask = S.tapConfirm === 'co' + b.id;
-    return `<button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="min-height:48px;font-size:14px;font-weight:800;color:var(--dark);background:rgba(233,185,73,${ask ? 1 : .65})">${ask ? `Confirmar: encerrar e receber ${fm(back)}` : `Cash out · receber ${fm(back)} agora`}</button>`; })() : ''}</article>`;
+  ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100;
+    return `<div style="display:flex;align-items:center;gap:10px;background:rgba(233,185,73,.08);border:1px solid rgba(233,185,73,.35);border-radius:12px;padding:8px 8px 8px 12px">
+      <span style="flex:1;display:flex;flex-direction:column;line-height:1.25"><span style="font-size:11px;color:#C9B47A;font-weight:700;letter-spacing:.4px">CASH OUT DISPONÍVEL</span><span style="font-size:13px;color:var(--mut)">Recebe <b style="color:var(--ink)">${fm(back)}</b> agora · taxa de 10%</span></span>
+      <button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="width:auto;min-height:44px;padding:0 16px;font-size:14px;font-weight:800;color:var(--dark);background:rgba(233,185,73,.65)">Encerrar</button></div>`; })() : ''}</article>`;
 }
 function vApostas() {
   const d = S.myBets;
@@ -611,6 +613,27 @@ function vOdds() {
 // ===== Roteamento e render =====
 const PUBLIC = ['mercados', 'boletim', 'apostas', 'ranking', 'regras'];
 function route() { const h = location.hash.slice(1); return h || 'mercados'; }
+function renderDialog() {
+  const w = document.getElementById('dlg'), box = document.getElementById('dlgbody');
+  const b = S.coBet && S.myBets ? S.myBets.bets.find(x => x.id === S.coBet) : null;
+  if (b) {
+    const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100, fee = Math.round((b.stake - back) * 100) / 100;
+    const legs = b.legs.map(l => { const s = sel(l.selection_id); return `<div class="ln" style="font-size:13px"><span>${esc(l.market)} · <b>${esc(s ? selLabel(s) : l.label)}</b></span><b style="color:var(--gold)">${fo(l.odd)}</b></div>`; }).join('');
+    box.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">
+        <span style="width:48px;height:48px;border-radius:50%;background:rgba(233,185,73,.15);display:flex;align-items:center;justify-content:center">${ICON.coin.replace(/16/g, '26')}</span>
+        <h2 id="dlgtitle" class="anton" style="margin:4px 0 0;font-size:24px;letter-spacing:.5px">ENCERRAR APOSTA?</h2>
+        <p style="margin:0;font-size:13px;color:var(--mut)">Você recebe agora e a aposta sai do jogo.</p></div>
+      <div style="background:#121215;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">${legs}</div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:14px">
+        <div class="row"><span style="color:var(--mut)">Valor apostado</span><span>${fm(b.stake)}</span></div>
+        <div class="row"><span style="color:var(--mut)">Taxa de cash out (10%)</span><span style="color:var(--bad)">− ${fm(fee)}</span></div>
+        <div class="row" style="border-top:1px solid var(--line);padding-top:8px"><b>Você recebe</b><b style="color:var(--ok);font-size:20px">${fm(back)}</b></div>
+        <div class="row" style="font-size:12px"><span style="color:var(--dim)">Deixa de concorrer a</span><span style="color:var(--dim)">${fm(b.potential_return)}</span></div>
+      </div>
+      <div class="g2"><button class="btn ghost" data-act="cocancel">Manter aposta</button><button class="btn" data-act="coconfirm" style="background:rgba(233,185,73,.65)">Encerrar</button></div>`;
+    if (w.hidden) { w.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open'))); setTimeout(() => { const c = w.querySelector('[data-act=cocancel]'); if (c) c.focus({ preventScroll: true }); }, 220); }
+  } else if (!w.hidden) { w.classList.remove('open'); setTimeout(() => { if (!S.coBet) w.hidden = true; }, 200); }
+}
 function renderSheet() {
   const w = document.getElementById('sheet'), bodyEl = document.getElementById('sheetbody');
   const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds', 'bilhetes'].includes(route());
@@ -668,7 +691,7 @@ async function act(fn, okMsg) {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, id = b.dataset.id;
-  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch' && a !== 'cashout') S.tapConfirm = null;
+  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch') S.tapConfirm = null;
   switch (a) {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
@@ -730,10 +753,11 @@ document.addEventListener('click', async ev => {
     case 'setstatus': await act(() => rpc('admin_set_status', { p_pin: S.adminPin, p_status: v }), v === 'locked' ? 'Apostas travadas. Bom jogo!' : 'Apostas reabertas'); break;
     case 'settle': if (S.tapConfirm !== 'settle') { S.tapConfirm = 'settle'; render(); return; } S.tapConfirm = null; await act(async () => { const r = await rpc('admin_settle', { p_pin: S.adminPin }); toast(`Liquidado: ${r.placar} · ${r.apostas_liquidadas} apostas`); }); break;
     case 'cancelmatch': if (S.tapConfirm !== 'cancelmatch') { S.tapConfirm = 'cancelmatch'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_cancel_match', { p_pin: S.adminPin }), 'Jogo cancelado: Não pagou, resto devolvido'); break;
-    case 'cashout': {
-      if (S.tapConfirm !== 'co' + id) { S.tapConfirm = 'co' + id; render(); return; }
-      S.tapConfirm = null;
-      await act(async () => { const r = await rpc('cash_out', { p_name: S.me.name, p_pin: S.me.pin, p_bet: id }); toast(`Cash out feito: +${fm(r.payout)} moedas`); });
+    case 'cashout': S.coBet = id; renderDialog(); break;
+    case 'cocancel': S.coBet = null; renderDialog(); break;
+    case 'coconfirm': {
+      const bid = S.coBet; S.coBet = null; renderDialog();
+      await act(async () => { const r = await rpc('cash_out', { p_name: S.me.name, p_pin: S.me.pin, p_bet: bid }); toast(`Cash out feito: +${fm(r.payout)} moedas no saldo`); });
       break;
     }
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
@@ -787,7 +811,7 @@ document.addEventListener('submit', async ev => {
   }
 });
 window.addEventListener('hashchange', () => { S.editing = null; S.tapConfirm = null; if (route() === 'boletim') { history.replaceState(null, '', '#mercados'); S.slipOpen = true; } refresh(); render(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.slipOpen) closeSlip(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (S.coBet) { S.coBet = null; renderDialog(); } else if (S.slipOpen) closeSlip(); });
 { // arrastar o boletim para baixo fecha
   let y0 = null, dy = 0; const panel = () => document.querySelector('#sheet .panel');
   document.addEventListener('touchstart', e => { const h = e.target.closest('#sheet .grab, #sheet .shead'); if (h) { y0 = e.touches[0].clientY; dy = 0; panel().style.transition = 'none'; } }, { passive: true });

@@ -165,3 +165,11 @@ input[type=range]{width:100%;accent-color:var(--gold);height:28px}
 .grab{width:44px;height:5px;border-radius:99px;background:#3A3A42;margin:10px auto 2px;touch-action:none}
 .shead{display:flex;justify-content:space-between;align-items:center;padding:6px 14px 12px;touch-action:none}
 @media(prefers-reduced-motion:reduce){.sheet-wrap .panel,.sheet-wrap .backdrop{transition:none}}
+
+/* modal de confirmação (cash out) */
+.dlg-wrap{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg-wrap[hidden],.sheet-wrap[hidden]{display:none}
+.dlg-wrap .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.66);opacity:0;transition:opacity .2s}
+.dlg{position:relative;width:100%;max-width:380px;background:var(--card);border:1px solid var(--line2);border-radius:22px;padding:22px 18px 18px;box-shadow:0 24px 60px rgba(0,0,0,.6);opacity:0;transform:scale(.96) translateY(8px);transition:opacity .2s,transform .2s}
+.dlg-wrap.open .backdrop{opacity:1}.dlg-wrap.open .dlg{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.dlg,.dlg-wrap .backdrop{transition:none}}
