@@ -29,7 +29,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, allBets: null, openUser: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, allBets: null, openUser: null, live: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -49,7 +49,7 @@ async function get(path) {
   return r.json();
 }
 async function loadPublic(full) {
-  const jobs = [get('match_state?select=*'), get('events?select=*&order=half.asc,id.asc'), get('selections?select=*&order=sort.asc'), get('players?select=*&order=team_id.asc,sort.asc')];
+  const jobs = [get('match_state?select=*'), get('events?select=*&order=half.asc,minute.asc.nullslast,id.asc'), get('selections?select=*&order=sort.asc'), get('players?select=*&order=team_id.asc,sort.asc')];
   if (full) jobs.push(get('teams?select=*'), get('markets?select=*&order=sort.asc'), get('market_conflicts?select=*'), rpc('get_odds_params'));
   const r = await Promise.all(jobs);
   S.match = r[0][0] || S.match; S.events = r[1]; S.sels = r[2]; S.players = r[3];
@@ -132,7 +132,8 @@ function pagehead(title, back, sub) {
 function hero(withScore) {
   const sc = score(), st = S.match.status;
   const mid = withScore ? `<span class="score">${sc.a}<i> : </i>${sc.b}</span>` : `<span class="v">VS</span><small>Qua 02/12<br>19h00</small>`;
-  const status = S.match.cancelled ? '<span class="dot" style="color:#7FB8E8">Cancelado (chuva)</span>' : st === 'open' ? '<span class="dot" style="color:var(--ok)">Apostas abertas</span>' : st === 'locked' ? '<span class="live">AO VIVO</span>' : '<span class="dot" style="color:var(--mut2)">Encerrado</span>';
+  const lt = liveTag();
+  const status = lt && st === 'locked' ? `<span class="live">${lt}</span>` : S.match.cancelled ? '<span class="dot" style="color:#7FB8E8">Cancelado (chuva)</span>' : st === 'open' ? '<span class="dot" style="color:var(--ok)">Apostas abertas</span>' : st === 'locked' ? '<span class="live">AO VIVO</span>' : '<span class="dot" style="color:var(--mut2)">Encerrado</span>';
   return `<section class="hero"><div class="stripe"><i></i><i></i></div>
    <div class="vs"><div class="team"><img src="papa.png" alt="Escudo Papa John's Autopeças"><span>PAPA JOHN'S</span></div>
    <div class="mid">${mid}</div>
@@ -372,7 +373,7 @@ function evLine(e) {
   else if (e.type === 'card') { icon = `<span class="${e.card_color === 'red' ? 'rc' : 'yc'}"></span>`; txt = `<b>${e.card_color === 'red' ? 'Vermelho' : 'Amarelo'}</b> · ${e.team_id === 'A' ? 'PJ' : 'TK'} ${esc(pname(p))}`; }
   else if (e.type === 'fight') { icon = '<span class="ball" style="background:#FF5A3D"></span>'; txt = `<b>Briga</b>${e.team_id ? ' · começou ' + tshort(e.team_id) : ''}`; }
   else { icon = '<span class="ball" style="background:#fff"></span>'; txt = `<b>Pênalti</b> para ${tshort(e.team_id)}`; }
-  return `<span class="h">${e.half}º</span>${icon}<span style="flex:1">${txt}</span>`;
+  return `<span class="h" style="width:auto;min-width:26px">${e.minute != null ? minLabel(e.minute) : e.half + 'º'}</span>${icon}<span style="flex:1">${txt}</span>`;
 }
 function vAoVivo() {
   const evs = [...S.events].reverse();
@@ -521,6 +522,95 @@ function vBilhetes() {
     <div class="g2"><button class="btn ghost" data-act="openall" style="min-height:42px;font-size:13px">Abrir todos</button><button class="btn ghost" data-act="closeall" style="min-height:42px;font-size:13px">Fechar todos</button></div>
     ${people || '<p class="empty">Ninguém entrou ainda.</p>'}</div>`;
 }
+// ===== Relógio da partida =====
+function clockSec() { const m = S.match; return (m.clock_elapsed || 0) + (m.clock_started_at ? Math.max(0, (Date.now() - Date.parse(m.clock_started_at)) / 1000) : 0); }
+function clockHalf() { return ['second', 'ended'].includes(S.match.clock_phase) ? 2 : 1; }
+function clockMin() { return Math.floor(clockSec() / 60) + 1; }
+function fmtClock(sec) { const t = Math.floor(sec); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; }
+function minLabel(min, half) { const len = S.match.half_minutes || 30; return min > len ? `${len}+${min - len}'` : `${min}'`; }
+const PHASE_TXT = { pre: 'Antes do jogo', first: '1º tempo', break: 'Intervalo', second: '2º tempo', ended: 'Fim de jogo' };
+function liveTag() { const p = S.match.clock_phase; if (!p || p === 'pre') return ''; if (p === 'break' || p === 'ended') return PHASE_TXT[p]; return `<span data-clockmin>${minLabel(clockMin())}</span> · ${PHASE_TXT[p]}`; }
+setInterval(() => {
+  const sec = clockSec(), len = (S.match.half_minutes || 30) * 60;
+  document.querySelectorAll('[data-clock]').forEach(el => el.textContent = fmtClock(sec));
+  document.querySelectorAll('[data-clockmin]').forEach(el => el.textContent = minLabel(clockMin()));
+  document.querySelectorAll('[data-clockbar]').forEach(el => el.style.width = Math.min(100, sec / len * 100) + '%');
+  document.querySelectorAll('[data-livemin]').forEach(el => { if (S.live && S.live.minute == null) el.textContent = minLabel(clockMin()); });
+}, 1000);
+
+// ===== Modo jogo (admin) =====
+function vJogo() {
+  const m = S.match, sc = score(), ph = m.clock_phase || 'pre', run = !!m.clock_started_at, len = (m.half_minutes || 30) * 60;
+  const ctl = (act, label, style) => `<button class="btn ${style || ''}" data-act="clock" data-v="${act}" ${S.busy ? 'disabled' : ''} style="min-height:52px">${label}</button>`;
+  let ctrls = '';
+  if (m.status === 'settled') ctrls = `<a class="btn ghost" href="#admin">Jogo liquidado · voltar ao admin</a>`;
+  else if (ph === 'pre') ctrls = ctl('start', 'Iniciar 1º tempo · trava as apostas');
+  else if (ph === 'first' || ph === 'second') ctrls = `<div class="g2">${run ? ctl('pause', 'Pausar', 'ghost') : ctl('start', 'Continuar')}${ctl('end_half', ph === 'first' ? 'Fim do 1º tempo' : 'Encerrar jogo', 'warn')}</div>`;
+  else if (ph === 'break') ctrls = ctl('start', 'Iniciar 2º tempo');
+  else if (ph === 'ended') ctrls = `<a class="btn" href="#admin">Conferir e liquidar apostas</a>`;
+  const big = (act, v, label, sub, bg, fg) => `<button data-act="${act}" data-v="${v}" ${m.status === 'settled' ? 'disabled' : ''} style="min-height:92px;border-radius:18px;border:0;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px"><span class="anton" style="font-size:24px;line-height:1">${label}</span><span style="font-size:12px;font-weight:700;opacity:.85">${sub}</span></button>`;
+  const evs = [...S.events].sort((a, b) => (b.half - a.half) || ((b.minute ?? -1) - (a.minute ?? -1)) || (b.id - a.id));
+  const tc = S.tapConfirm;
+  return pagehead('MODO JOGO', 'admin', `2 tempos de ${m.half_minutes || 30} min · deixe a tela aberta`) + `<div class="list" style="padding-top:0">
+    <div class="card" style="padding:0;overflow:hidden;gap:0"><div class="stripe" style="height:5px"><i></i><i></i></div>
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 12px 6px">
+        <div class="team"><img src="papa.png" alt="Papa John's" style="width:52px;height:52px"><span style="font-size:13px">PAPA JOHN'S</span></div>
+        <span class="score" style="font-size:56px">${sc.a}<i> : </i>${sc.b}</span>
+        <div class="team"><img src="tropa.png" alt="Tropa do K" style="width:52px;height:52px"><span style="font-size:13px">TROPA DO K</span></div></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 14px 14px">
+        <span class="anton" data-clock style="font-size:46px;line-height:1;color:${run ? 'var(--ink)' : 'var(--mut2)'}">${fmtClock(clockSec())}</span>
+        <span style="font-size:12px;font-weight:700;color:${run ? 'var(--red)' : 'var(--mut2)'}">${run ? '● ' : ''}${PHASE_TXT[ph]}${!run && (ph === 'first' || ph === 'second') ? ' · pausado' : ''} · intervalo ${sc.ha}:${sc.hb}</span>
+        <div style="width:100%;height:6px;border-radius:99px;background:#26262C;overflow:hidden"><div data-clockbar style="width:${Math.min(100, clockSec() / len * 100)}%;height:100%;background:var(--gold)"></div></div>
+        ${ph === 'first' || ph === 'second' ? `<div style="display:flex;gap:8px"><button class="chip" data-act="clock" data-v="adjust" data-s="-60">−1 min</button><button class="chip" data-act="clock" data-v="adjust" data-s="60">+1 min</button></div>` : ''}
+      </div></div>
+    ${ctrls}
+    <div class="g2">
+      ${big('livego', 'goal:A', "GOL PJ", "Papa John's", 'var(--pj)', '#fff')}
+      ${big('livego', 'goal:B', 'GOL TK', 'Tropa do K', 'var(--tk)', '#fff')}
+      ${big('livego', 'card:yellow', 'AMARELO', 'cartão', '#F2C230', '#141210')}
+      ${big('livego', 'card:red', 'VERMELHO', 'cartão', '#8E1B1B', '#fff')}
+      ${big('livego', 'penalty:', 'PÊNALTI', 'marcado', 'var(--card2)', 'var(--ink)')}
+      ${big('livego', 'fight:', 'BRIGA', 'confusão', '#3A1A14', '#FF8A6A')}
+    </div>
+    <div class="card"><h2>Linha do tempo</h2>${evs.length ? evs.map(e => `<div class="ev">${evLine(e)}${m.status !== 'settled' ? `<button class="x" data-act="delev" data-id="${e.id}" aria-label="Apagar evento">${tc === 'del' + e.id ? '<b style="font-size:10px;color:var(--bad)">OK?</b>' : ICON.trash}</button>` : ''}</div>`).join('') : '<p class="note" style="margin:0">Nada ainda. Toque nos botões acima quando acontecer.</p>'}</div>
+    ${ph !== 'pre' && m.status !== 'settled' ? `<button class="btn ghost" data-act="clock" data-v="reset" style="min-height:40px;font-size:12px;color:var(--mut2)">${tc === 'clockreset' ? 'Toque de novo para zerar o relógio' : 'Zerar relógio'}</button>` : ''}
+  </div>` + liveSheet();
+}
+function liveSheet() {
+  const L = S.live; if (!L) return '';
+  const tName = t => t === 'A' ? "Papa John's" : 'Tropa do K';
+  const pBtn = (p, act) => `<button data-act="${act}" data-id="${p.id}" style="min-height:64px;border-radius:14px;border:1px solid var(--line2);background:var(--card2);color:var(--ink);display:flex;align-items:center;gap:10px;padding:8px 10px;text-align:left"><span class="nb" style="width:34px;height:34px;background:${COLOR[p.team_id]};font-size:14px">${esc(p.shirt || (p.position === 'Goleiro' ? 'GK' : p.sort + 1))}</span><span style="display:flex;flex-direction:column;min-width:0"><b style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pname(p))}</b><span style="font-size:11px;color:var(--mut2)">${esc(p.name ? p.slot : p.position || '')}</span></span></button>`;
+  const teamBtns = (none) => `<div class="g2">${['A', 'B'].map(t => `<button data-act="liveteam" data-v="${t}" style="min-height:96px;border-radius:16px;border:0;background:${COLOR[t]};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px"><img src="${IMG[t]}" alt="" style="width:44px;height:44px;object-fit:contain"><b>${tName(t)}</b></button>`).join('')}</div>${none ? `<button class="btn ghost" data-act="liveteam" data-v="">${none}</button>` : ''}`;
+  const titles = { goal: `Gol ${L.team ? 'do ' + tName(L.team) : ''}`, card: `Cartão ${L.color === 'red' ? 'vermelho' : 'amarelo'}`, penalty: 'Pênalti', fight: 'Briga' };
+  let q = '', body = '';
+  if (L.step === 'team') { q = L.type === 'penalty' ? 'Pênalti para qual time?' : L.type === 'fight' ? 'Quem começou?' : 'De qual time é o jogador?'; body = teamBtns(L.type === 'fight' ? 'Não dá para dizer / os dois' : ''); }
+  else if (L.step === 'player') {
+    const t = L.own ? (L.team === 'A' ? 'B' : 'A') : L.team;
+    q = L.type === 'goal' ? (L.own ? `Quem fez contra? (jogador do ${tName(t)})` : 'Quem fez o gol?') : 'Quem levou o cartão?';
+    body = `<div class="g2">${S.players.filter(p => p.team_id === t).map(p => pBtn(p, 'liveplayer')).join('')}</div>` + (L.type === 'goal' ? `<button class="btn ghost" data-act="liveown">${L.own ? 'Não foi contra: voltar' : 'Foi gol contra'}</button><button class="btn ghost" data-act="liveplayer" data-id="">Não sei quem fez</button>` : '');
+  } else if (L.step === 'assist') {
+    q = 'Quem deu a assistência?';
+    body = `<button class="btn" data-act="liveassist" data-id="" style="min-height:52px">Sem assistência</button><div class="g2">${S.players.filter(p => p.team_id === L.team && p.id !== L.player).map(p => pBtn(p, 'liveassist')).join('')}</div>`;
+  }
+  const mn = L.minute != null ? L.minute : clockMin();
+  return `<div style="position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.6)" data-act="livecancel"></div>
+  <div role="dialog" aria-modal="true" aria-label="${esc(titles[L.type])}" style="position:fixed;left:0;right:0;bottom:0;z-index:36;max-width:480px;margin:0 auto;max-height:88vh;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h2 class="anton" style="margin:0;font-size:24px;letter-spacing:.5px">${esc(titles[L.type].toUpperCase())}</h2><span style="font-size:13px;color:var(--mut)">${q}</span></div><button class="x" data-act="livecancel" aria-label="Cancelar">${ICON.x}</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 12px"><span style="font-size:12px;color:var(--mut2);font-weight:700">MINUTO · ${clockHalf()}º TEMPO</span><span style="display:flex;align-items:center;gap:6px"><button class="x" data-act="livemin" data-d="-1" aria-label="Menos um minuto">−</button><b data-livemin style="min-width:52px;text-align:center;font-size:18px">${minLabel(mn)}</b><button class="x" data-act="livemin" data-d="1" aria-label="Mais um minuto">+</button></span></div>
+    ${body}
+  </div>`;
+}
+async function liveSave() {
+  const L = S.live; if (!L) return;
+  const minute = L.minute != null ? L.minute : clockMin(), half = clockHalf();
+  S.live = null;
+  await act(() => rpc('admin_add_event', { p_pin: S.adminPin, p_type: L.type, p_half: half, p_team: L.team || null, p_player: L.player || null, p_assist: L.assist || null, p_own_goal: !!L.own, p_card_color: L.type === 'card' ? L.color : null, p_minute: minute }),
+    { goal: 'Gol registrado', card: 'Cartão registrado', penalty: 'Pênalti registrado', fight: 'Briga registrada' }[L.type] + ` aos ${minLabel(minute)}`);
+}
+let wakeLock = null;
+async function keepAwake(on) { try { if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && route() === 'jogo') keepAwake(true); });
+
 function vRegras() {
   const it = (n, t, b) => `<article class="card" style="flex-direction:row;gap:12px"><span class="anton" style="width:32px;height:32px;border-radius:50%;background:#2A2414;color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${n}</span><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>${t}</h2>${b}</div></article>`;
   const p = t => `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.5">${t}</p>`;
@@ -567,6 +657,7 @@ function vAdmin() {
   <div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><div style="display:flex;flex-direction:column;gap:3px"><span class="lb">APOSTAS</span>
    ${st === 'open' ? '<span class="dot" style="color:var(--ok)">Abertas</span>' : st === 'locked' ? '<span class="dot" style="color:var(--bad)">Travadas</span>' : '<span class="dot" style="color:var(--mut2)">Liquidadas</span>'}</div>
    ${st === 'open' ? '<button class="btn warn" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="locked">Travar (apito)</button>' : st === 'locked' ? '<button class="btn ghost" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="open">Reabrir apostas</button>' : ''}</div>
+  <a href="#jogo" class="btn" style="min-height:60px;font-size:16px">Abrir Modo jogo · relógio e lances</a>
   <div class="g2"><a href="#elenco" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Elenco</b><span style="font-size:12px;color:var(--mut2)">Nomes e perfis · ${named}/16</span></a><a href="#odds" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Editar odds</b><span style="font-size:12px;color:var(--mut2)">${S.sels.length} seleções</span></a></div>
   <a href="#bilhetes" class="card" style="text-decoration:none;color:var(--ink);gap:4px;flex-direction:row;align-items:center;justify-content:space-between"><span style="display:flex;flex-direction:column;gap:4px"><b>Bilhetes de todos</b><span style="font-size:12px;color:var(--mut2)">Ver as apostas de cada participante</span></span><span style="color:var(--mut2);font-size:20px">›</span></a>
   <div class="card" style="padding:0;overflow:hidden"><div class="stripe" style="height:5px"><i></i><i></i></div>
@@ -654,7 +745,7 @@ function renderDialog() {
 }
 function renderSheet() {
   const w = document.getElementById('sheet'), bodyEl = document.getElementById('sheetbody');
-  const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds', 'bilhetes'].includes(route());
+  const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds', 'bilhetes', 'jogo'].includes(route());
   if (want) {
     bodyEl.innerHTML = slipBody();
     if (w.hidden) { w.hidden = false; document.body.style.overflow = 'hidden'; requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open'))); }
@@ -669,7 +760,8 @@ function render() {
   const r = route(), app = document.getElementById('app');
   const y = window.scrollY, same = render.last === r + (S.editing ? S.editing.id : '');
   let html;
-  if (['admin', 'elenco', 'odds', 'bilhetes'].includes(r)) html = !S.adminPin ? vAdminGate() : r === 'admin' ? vAdmin() : r === 'elenco' ? vElenco() : r === 'bilhetes' ? vBilhetes() : vOdds();
+  keepAwake(r === 'jogo' && !!S.adminPin);
+  if (['admin', 'elenco', 'odds', 'bilhetes', 'jogo'].includes(r)) html = !S.adminPin ? vAdminGate() : r === 'admin' ? vAdmin() : r === 'elenco' ? vElenco() : r === 'bilhetes' ? vBilhetes() : r === 'jogo' ? vJogo() : vOdds();
   else if (!S.me) html = vLogin();
   else html = ({ mercados: vMercados, apostas: vApostas, ranking: vRanking, regras: vRegras }[r] || vMercados)();
   const active = document.activeElement, aid = active && (active.id || active.dataset.odd);
@@ -709,7 +801,7 @@ async function act(fn, okMsg) {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, id = b.dataset.id;
-  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch') S.tapConfirm = null;
+  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch' && !(a === 'clock' && v === 'reset')) S.tapConfirm = null;
   switch (a) {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
@@ -778,6 +870,20 @@ document.addEventListener('click', async ev => {
       await act(async () => { const r = await rpc('cash_out', { p_name: S.me.name, p_pin: S.me.pin, p_bet: bid }); toast(`Cash out feito: +${fm(r.payout)} moedas no saldo`); });
       break;
     }
+    case 'clock': {
+      if (v === 'reset' && S.tapConfirm !== 'clockreset') { S.tapConfirm = 'clockreset'; render(); return; }
+      if (v === 'reset') S.tapConfirm = null;
+      const msg = { start: S.match.clock_phase === 'pre' ? 'Bola rolando! Apostas travadas' : 'Relógio rodando', pause: 'Relógio pausado', end_half: S.match.clock_phase === 'first' ? 'Fim do 1º tempo' : 'Fim de jogo', adjust: 'Relógio ajustado', reset: 'Relógio zerado' }[v];
+      await act(async () => { const m = await rpc('admin_clock', { p_pin: S.adminPin, p_action: v, p_seconds: Number(b.dataset.s || 0) }); Object.assign(S.match, m); }, msg);
+      break;
+    }
+    case 'livego': { const [type, x] = v.split(':'); S.live = { type, team: type === 'goal' ? x : null, color: type === 'card' ? x : null, own: false, player: null, assist: null, minute: null, step: type === 'goal' ? 'player' : 'team' }; render(); break; }
+    case 'livecancel': S.live = null; render(); break;
+    case 'livemin': { const L = S.live; L.minute = Math.max(1, (L.minute != null ? L.minute : clockMin()) + Number(b.dataset.d)); render(); break; }
+    case 'liveteam': { const L = S.live; L.team = v || null; if (L.type === 'card') { L.step = 'player'; render(); } else await liveSave(); break; }
+    case 'liveown': S.live.own = !S.live.own; render(); break;
+    case 'liveplayer': { const L = S.live; L.player = id || null; if (L.type === 'goal' && !L.own && id) { L.step = 'assist'; render(); } else await liveSave(); break; }
+    case 'liveassist': S.live.assist = id || null; await liveSave(); break;
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
     case 'adminout': S.adminPin = null; saveS('bet_admin', null); location.hash = 'mercados'; break;
     case 'openuser': S.openUser = S.openUser === v ? null : v; S.openAll = false; render(); break;
