@@ -29,7 +29,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, allBets: null, openUser: null, live: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0, G2T: 1 }, wx: null, allBets: null, openUser: null, live: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -93,6 +93,8 @@ const ICON = {
   crown: '<svg width="30" height="22" viewBox="0 0 30 22" fill="#E9B949" aria-hidden="true"><path d="M2 20h26L26 6l-6 6-5-10-5 10-6-6z"/></svg>',
 };
 
+function betOpenFor(mid) { return S.match.status === 'open' || (S.match.live_betting && S.match.status === 'locked' && !!mkt(mid).live); }
+function anyBetOpen() { return S.match.status === 'open' || (S.match.live_betting && S.match.status === 'locked'); }
 // ===== Regras de combinação (espelham o banco) =====
 function slipError(ids) {
   const ss = ids.map(sel).filter(Boolean);
@@ -142,12 +144,12 @@ function hero(withScore) {
 }
 function dock(active, showSlip) {
   const n = S.slip.length;
-  const bar = showSlip && n && S.match.status === 'open' ? `<button class="slipbar" data-act="openslip" aria-haspopup="dialog"><span style="display:flex;align-items:center;gap:10px"><span class="n">${n}</span><span style="display:flex;flex-direction:column;line-height:1.15;text-align:left"><b style="font-size:15px">Boletim</b><span style="font-size:12px;font-weight:600">${n > 1 ? 'Múltipla · odd ' + fo(slipOdd(S.slip)) : 'Simples · odd ' + fo(slipOdd(S.slip))}</span></span></span><b style="font-size:14px">Abrir ↑</b></button>` : '';
+  const bar = showSlip && n && anyBetOpen() ? `<button class="slipbar" data-act="openslip" aria-haspopup="dialog"><span style="display:flex;align-items:center;gap:10px"><span class="n">${n}</span><span style="display:flex;flex-direction:column;line-height:1.15;text-align:left"><b style="font-size:15px">Boletim</b><span style="font-size:12px;font-weight:600">${n > 1 ? 'Múltipla · odd ' + fo(slipOdd(S.slip)) : 'Simples · odd ' + fo(slipOdd(S.slip))}</span></span></span><b style="font-size:14px">Abrir ↑</b></button>` : '';
   const a = (h, ic, t) => `<a href="#${h}" class="${active === h ? 'on' : ''}">${ic}${t}</a>`;
   return `<div class="dock">${bar}<nav class="nav" aria-label="Navegação">${a('mercados', ICON.mk, 'Mercados')}${a('apostas', ICON.bets, 'Minhas apostas')}${a('ranking', ICON.cup, 'Ranking')}</nav></div>`;
 }
 function oddBtn(s, cls) {
-  const on = S.slip.includes(s.id) ? ' on' : '', dis = S.match.status !== 'open' ? ' disabled' : '';
+  const on = S.slip.includes(s.id) ? ' on' : '', dis = !betOpenFor(s.market_id) || s.suspended ? ' disabled' : '';
   return `<button class="${cls || 'odd'}${on}" data-act="pick" data-id="${esc(s.id)}"${dis} aria-pressed="${!!on}"><small>${esc(s.label)}</small><b>${fo(s.odd)}</b></button>`;
 }
 
@@ -275,14 +277,15 @@ const SLIDERS = {
   G1T: { min: 0, max: 6, id: (i, l) => `G1T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(5, -1), big: i => `${i},5`, small: () => 'gols no 1º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '6,5'] },
   TC: { min: 0, max: 6, id: (i, l) => `TC-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(4, -1), big: i => `${i},5`, small: () => 'cartões no jogo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '6,5'] },
   TC1T: { min: 0, max: 4, id: (i, l) => `TC1T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(6, -1), big: i => `${i},5`, small: () => 'cartões no 1º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '4,5'] },
+  G2T: { min: 0, max: 5, id: (i, l) => `G2T-${l ? 'O' : 'U'}${i}5`, of: id => +id.slice(5, -1), big: i => `${i},5`, small: () => 'gols no 2º tempo', bl: i => `Mais de ${i},5`, br: i => `Menos de ${i},5`, ends: ['0,5', '5,5'] },
   A3: { min: 1, max: 5, id: (i, l) => `A${i}-${l ? 'S' : 'N'}`, of: id => +id.split('-')[0].slice(1), big: i => `${i}+`, small: i => i === 1 ? 'gol de cada time' : 'gols de cada time', bl: i => i === 1 ? 'Sim, os dois marcam' : `Sim, os dois fazem ${i}+`, br: () => 'Não', ends: ['1+', '5+'] },
 };
 function sliderMarket(m) {
   const c = SLIDERS[m.id], inSlip = S.slip.find(x => sel(x) && sel(x).market_id === m.id);
   if (inSlip) S.sl[m.id] = c.of(inSlip);
-  const i = S.sl[m.id], dis = S.match.status !== 'open';
+  const i = S.sl[m.id], dis = !betOpenFor(m.id);
   const btn = (left) => { const s = sel(c.id(i, left)); const on = s && S.slip.includes(s.id);
-    return `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${s ? s.id : ''}" data-side="${left ? 'l' : 'r'}" ${dis || !s ? 'disabled' : ''} aria-pressed="${!!on}"><small>${esc(left ? c.bl(i) : c.br(i))}</small><b>${s ? fo(s.odd) : '—'}</b></button>`; };
+    return `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${s ? s.id : ''}" data-side="${left ? 'l' : 'r'}" ${dis || !s || s.suspended ? 'disabled' : ''} aria-pressed="${!!on}"><small>${esc(left ? c.bl(i) : c.br(i))}</small><b>${s ? fo(s.odd) : '—'}</b></button>`; };
   return `<div class="card" data-slider="${m.id}"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0 2px"><span class="anton" data-slv style="font-size:44px;line-height:1">${c.big(i)}</span><span data-sls style="font-size:12px;color:var(--mut2)">${c.small(i)}</span></div>
     <div style="display:flex;align-items:center;gap:10px">
@@ -379,19 +382,22 @@ function vAoVivo() {
   const evs = [...S.events].reverse();
   const pend = S.myBets ? S.myBets.bets.filter(b => b.status === 'pending') : [];
   return topbar() + hero(true) + `
-  <div class="err" style="margin:12px 14px 0;background:#1A1416;border-color:#3A2226">${ICON.lock}<span><b>Apostas encerradas.</b> Fecharam no apito inicial. Agora é torcer.</span></div>
+  ${S.match.live_betting ? '' : `<div class="err" style="margin:12px 14px 0;background:#1A1416;border-color:#3A2226">${ICON.lock}<span><b>Apostas encerradas.</b> Fecharam no apito inicial. Agora é torcer.</span></div>`}
+  ${S.match.live_betting ? `<div class="list" style="padding-bottom:0"><div style="display:flex;align-items:center;gap:8px;margin:4px 4px 0"><span class="live">APOSTAS AO VIVO</span><span style="font-size:12px;color:var(--mut2)">odds mudam com o placar e o tempo</span></div>
+    ${['LRES', 'H2'].map(id => { const m = mkt(id); const ss = S.sels.filter(x => x.market_id === id); return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div><div class="g3">${ss.map(x => oddBtn(x)).join('')}</div></div>`; }).join('')}
+    ${sliderMarket(mkt('G2T'))}</div>` : ''}
   <div class="list">
     <div class="card"><h3>Lances</h3>${evs.length ? evs.map(e => `<div class="ev">${evLine(e)}</div>`).join('') : '<p class="note" style="margin:0">Nenhum lance ainda.</p>'}</div>
     <div class="card"><div class="mk"><h3>Suas apostas em jogo</h3><a href="#apostas" style="font-size:12px;font-weight:600;text-decoration:none">Ver todas</a></div>
       ${pend.length ? pend.map(b => `<div class="ln"><span>${b.legs.map(l => esc(sel(l.selection_id) ? selLabel(sel(l.selection_id)) : l.label)).join(' + ')} <span style="color:var(--mut2)">· ${fm(b.stake)}</span></span><span class="tag t-pend">ODD ${fo(b.total_odd)}</span></div>`).join('') : '<p class="note" style="margin:0">Você não tem apostas em jogo.</p>'}
     </div>
-  </div>` + dock('mercados', false);
+  </div>` + dock('mercados', !!S.match.live_betting);
 }
 
 function slipBody() {
   const ids = S.slip, n = ids.length;
   const headr = `<div class="shead"><div><h2 class="anton" style="margin:0;font-size:24px;letter-spacing:.5px">BOLETIM</h2><span style="font-size:12px;color:var(--mut2)">${n} seleç${n === 1 ? 'ão' : 'ões'}${n ? ' · saldo ' + fm(S.me.balance) : ''}</span></div><button class="x" data-act="closeslip" aria-label="Fechar boletim">${ICON.x}</button></div>`;
-  if (S.match.status !== 'open') return headr + '<p class="empty">As apostas estão fechadas.</p>';
+  if (!anyBetOpen()) return headr + '<p class="empty">As apostas estão fechadas.</p>';
   if (!n) return headr + `<p class="empty">Seu boletim está vazio.<br>Toque numa odd para adicionar.</p>`;
   if (n === 1) S.mode = 'multi';
   const err = slipError(ids), stake = Number(S.stake) || 0;
@@ -430,10 +436,7 @@ function betCard(b) {
   const st = b.status === 'won' ? 'border-color:#1F5A3A;background:#111A15' : b.status === 'lost' ? 'opacity:.75' : '';
   return `<article class="card" style="${st}"><div class="ln"><span class="tag ${tags[0]}">${b.status === 'pending' ? kind + ' · ' : ''}${tags[1]}</span><span style="font-size:12px;color:var(--mut2)">${t}</span></div>${legs}
   <div class="ft"><span>Apostou <b style="color:var(--ink)">${fm(b.stake)}</b>${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span>${b.status === 'pending' ? `Retorno <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `Recebeu <b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}</span></div>
-  ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100;
-    return `<div style="display:flex;align-items:center;gap:10px;background:rgba(233,185,73,.08);border:1px solid rgba(233,185,73,.35);border-radius:12px;padding:8px 8px 8px 12px">
-      <span style="flex:1;display:flex;flex-direction:column;line-height:1.25"><span style="font-size:11px;color:#C9B47A;font-weight:700;letter-spacing:.4px">CASH OUT DISPONÍVEL</span><span style="font-size:13px;color:var(--mut)">Recebe <b style="color:var(--ink)">${fm(back)}</b> agora · taxa de 10%</span></span>
-      <button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="width:auto;min-height:44px;padding:0 16px;font-size:14px;font-weight:800;color:var(--dark);background:var(--gold)">Encerrar</button></div>`; })() : ''}</article>`;
+</article>`;
 }
 function vApostas() {
   const d = S.myBets;
@@ -564,6 +567,7 @@ function vJogo() {
         ${ph === 'first' || ph === 'second' ? `<div style="display:flex;gap:8px"><button class="chip" data-act="clock" data-v="adjust" data-s="-60">−1 min</button><button class="chip" data-act="clock" data-v="adjust" data-s="60">+1 min</button></div>` : ''}
       </div></div>
     ${ctrls}
+    ${m.status === 'locked' && ph !== 'ended' ? `<button class="btn ${m.live_betting ? 'warn' : 'ghost'}" data-act="setlive" data-v="${m.live_betting ? '0' : '1'}" style="min-height:48px">${m.live_betting ? '● Apostas ao vivo abertas · toque para fechar' : 'Abrir apostas ao vivo do 2º tempo'}</button>` : ''}
     <div class="g2">
       ${big('livego', 'goal:A', "GOL PJ", "Papa John's", 'var(--pj)', '#fff')}
       ${big('livego', 'goal:B', 'GOL TK', 'Tropa do K', 'var(--tk)', '#fff')}
@@ -621,7 +625,7 @@ function vRegras() {
   ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado, inclusive linhas diferentes de total de gols ou de ambos marcam (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou ambos marcam', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
-  ${it(6, 'Cash out', p('Antes do apito dá para encerrar uma aposta pendente em <b>Minhas apostas</b> e receber de volta o valor apostado, <b>menos 10%</b>. Depois que o jogo começa, não dá mais.'))}
+  ${it(6, 'Ao vivo', p('Com o jogo rolando, o admin pode abrir apostas ao vivo do 2º tempo: resultado final, quem vence o 2º tempo e gols no 2º tempo. As odds mudam com o placar e o tempo que falta.'))}
   ${it(7, 'Briga', p('Vale confusão ou empurra-empurra que faça o juiz parar o jogo, e quem decide é o admin. No <b>Sim</b> dá para apostar no máximo <b>10 moedas</b>.'))}
   ${it(8, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
   ${it(9, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
@@ -765,7 +769,8 @@ async function refreshUser() {
 async function refresh(full) {
   try {
     await loadPublic(full);
-    S.slip = S.slip.filter(id => { const s = sel(id); return s && !s.result; }); save('bet_slip', S.slip);
+    if (S.match.live_betting && S.match.status === 'locked') { try { await rpc('refresh_live_odds'); S.sels = await get('selections?select=*&order=sort.asc'); } catch (e) {} }
+    S.slip = S.slip.filter(id => { const s = sel(id); return s && !s.result && betOpenFor(s.market_id); }); save('bet_slip', S.slip);
     const r = route();
     const jobs = [refreshUser()];
     if (r === 'ranking' || S.match.status === 'settled') jobs.push(rpc('get_leaderboard').then(d => S.board = d));
@@ -793,7 +798,7 @@ document.addEventListener('click', async ev => {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
     case 'pick': {
-      const s = sel(id); if (!s || S.match.status !== 'open') return;
+      const s = sel(id); if (!s || !betOpenFor(s.market_id) || s.suspended) return;
       if (S.slip.includes(id)) S.slip = S.slip.filter(x => x !== id);
       else {
         if (SLIDERS[s.market_id] || s.market_id === 'PE') S.slip = S.slip.filter(x => !(sel(x) && sel(x).market_id === s.market_id));
@@ -865,6 +870,7 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'livego': { const [type, x] = v.split(':'); S.live = { type, team: type === 'goal' ? x : null, color: type === 'card' ? x : null, own: false, player: null, assist: null, minute: null, step: type === 'goal' ? 'player' : 'team' }; render(); break; }
+    case 'setlive': await act(async () => { await rpc('admin_set_live', { p_pin: S.adminPin, p_on: v === '1' }); S.match.live_betting = v === '1'; }, v === '1' ? 'Apostas ao vivo abertas' : 'Apostas ao vivo fechadas'); break;
     case 'livecancel': S.live = null; render(); break;
     case 'livemin': { const L = S.live; L.minute = Math.max(1, (L.minute != null ? L.minute : clockMin()) + Number(b.dataset.d)); render(); break; }
     case 'liveteam': { const L = S.live; L.team = v || null; if (L.type === 'card') { L.step = 'player'; render(); } else await liveSave(); break; }
