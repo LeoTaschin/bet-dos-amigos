@@ -19,6 +19,7 @@ const PROFILES = [
   { k: 'Reserva', d: 'Começa no banco', g: .03, a: .03, c: .06 },
 ];
 const IMG = { A: 'papa.png', B: 'tropa.png' };
+const CASHOUT_FEE = 0.10;
 const COLOR = { A: '#0F6B3A', B: '#C8102E' };
 
 // ===== Estado =====
@@ -403,14 +404,16 @@ function slipBody() {
 }
 
 function betCard(b) {
-  const tags = { pending: ['t-pend', 'PENDENTE'], won: ['t-won', 'GANHOU'], lost: ['t-lost', 'PERDEU'], void: ['t-void', 'DEVOLVIDA'] }[b.status];
+  const tags = { pending: ['t-pend', 'PENDENTE'], won: ['t-won', 'GANHOU'], lost: ['t-lost', 'PERDEU'], void: ['t-void', 'DEVOLVIDA'], cashout: ['t-void', 'CASH OUT'] }[b.status];
   const kind = b.legs.length > 1 ? 'MÚLTIPLA' : 'SIMPLES';
   const mark = r => r === 'won' ? '<span style="color:var(--ok)">✓</span> ' : r === 'lost' ? '<span style="color:var(--bad)">✕</span> ' : r === 'void' ? '<span style="color:#B8BFCC">↺</span> ' : '';
   const legs = b.legs.map(l => { const s = sel(l.selection_id); return `<div class="ln"><span>${mark(l.result)}${esc(l.market)} · <b>${esc(s ? selLabel(s) : l.label)}</b></span><b style="color:var(--gold)">${fo(l.odd)}</b></div>`; }).join('');
   const t = new Date(b.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const st = b.status === 'won' ? 'border-color:#1F5A3A;background:#111A15' : b.status === 'lost' ? 'opacity:.75' : '';
   return `<article class="card" style="${st}"><div class="ln"><span class="tag ${tags[0]}">${b.status === 'pending' ? kind + ' · ' : ''}${tags[1]}</span><span style="font-size:12px;color:var(--mut2)">${t}</span></div>${legs}
-  <div class="ft"><span>Apostou <b style="color:var(--ink)">${fm(b.stake)}</b>${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span>${b.status === 'pending' ? `Retorno <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `Recebeu <b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}</span></div></article>`;
+  <div class="ft"><span>Apostou <b style="color:var(--ink)">${fm(b.stake)}</b>${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span>${b.status === 'pending' ? `Retorno <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `Recebeu <b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}</span></div>
+  ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100, ask = S.tapConfirm === 'co' + b.id;
+    return `<button class="btn ghost" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="min-height:44px;font-size:13px;${ask ? 'border-color:var(--gold);color:var(--gold)' : ''}">${ask ? `Confirmar: encerrar e receber ${fm(back)}` : `Cash out · receber ${fm(back)} agora`}</button>`; })() : ''}</article>`;
 }
 function vApostas() {
   const d = S.myBets;
@@ -476,7 +479,7 @@ function vBilhetes() {
   const allB = d.flatMap(u => u.bets);
   const tot = allB.reduce((a, b) => a + Number(b.stake), 0);
   const order = ['Múltiplas', ...CATS];
-  const tags = { pending: ['t-pend', 'PENDENTE'], won: ['t-won', 'GANHOU'], lost: ['t-lost', 'PERDEU'], void: ['t-void', 'DEVOLVIDA'] };
+  const tags = { pending: ['t-pend', 'PENDENTE'], won: ['t-won', 'GANHOU'], lost: ['t-lost', 'PERDEU'], void: ['t-void', 'DEVOLVIDA'], cashout: ['t-void', 'CASH OUT'] };
   const mark = r => r === 'won' ? '<span style="color:var(--ok)">✓</span> ' : r === 'lost' ? '<span style="color:var(--bad)">✕</span> ' : r === 'void' ? '<span style="color:#B8BFCC">↺</span> ' : '';
   const legTxt = l => { const s = sel(l.selection_id); return `${mark(l.result)}${esc(l.market)} · <b>${esc(s ? selLabel(s) : l.label)}</b>`; };
   const people = d.map(u => {
@@ -509,8 +512,9 @@ function vRegras() {
   ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado, inclusive linhas diferentes de total de gols ou de ambos marcam (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou ambos marcam', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
-  ${it(6, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
-  ${it(7, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
+  ${it(6, 'Cash out', p('Antes do apito dá para encerrar uma aposta pendente em <b>Minhas apostas</b> e receber de volta o valor apostado, <b>menos 10%</b>. Depois que o jogo começa, não dá mais.'))}
+  ${it(7, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
+  ${it(8, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
   <a class="btn" href="#mercados">Entendi, bora apostar</a></div>`;
 }
 
@@ -664,7 +668,7 @@ async function act(fn, okMsg) {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, id = b.dataset.id;
-  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch') S.tapConfirm = null;
+  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch' && a !== 'cashout') S.tapConfirm = null;
   switch (a) {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
@@ -726,6 +730,12 @@ document.addEventListener('click', async ev => {
     case 'setstatus': await act(() => rpc('admin_set_status', { p_pin: S.adminPin, p_status: v }), v === 'locked' ? 'Apostas travadas. Bom jogo!' : 'Apostas reabertas'); break;
     case 'settle': if (S.tapConfirm !== 'settle') { S.tapConfirm = 'settle'; render(); return; } S.tapConfirm = null; await act(async () => { const r = await rpc('admin_settle', { p_pin: S.adminPin }); toast(`Liquidado: ${r.placar} · ${r.apostas_liquidadas} apostas`); }); break;
     case 'cancelmatch': if (S.tapConfirm !== 'cancelmatch') { S.tapConfirm = 'cancelmatch'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_cancel_match', { p_pin: S.adminPin }), 'Jogo cancelado: Não pagou, resto devolvido'); break;
+    case 'cashout': {
+      if (S.tapConfirm !== 'co' + id) { S.tapConfirm = 'co' + id; render(); return; }
+      S.tapConfirm = null;
+      await act(async () => { const r = await rpc('cash_out', { p_name: S.me.name, p_pin: S.me.pin, p_bet: id }); toast(`Cash out feito: +${fm(r.payout)} moedas`); });
+      break;
+    }
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
     case 'adminout': S.adminPin = null; saveS('bet_admin', null); location.hash = 'mercados'; break;
     case 'openuser': S.openUser = S.openUser === v ? null : v; S.openAll = false; render(); break;
