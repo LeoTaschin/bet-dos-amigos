@@ -178,8 +178,8 @@ function vMercados() {
   if (S.cat === 'Jogadores') {
     body = `<p class="note">Gol contra não conta. Dá para combinar jogadores diferentes na mesma múltipla.</p>` + ['A', 'B'].map(t => playerTable(t)).join('');
   } else {
-    body = '<div class="list">' + (S.cat === 'Eventos' ? fightCard() + eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && (EVENT_MARKETS[m.id] || m.id === 'BRIGA'))).map(m => {
-      if (m.id === 'JOGO') return rainCard();
+    body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && (EVENT_MARKETS[m.id] || m.id === 'BRIGA'))).map(m => {
+      if (m.id === 'JOGO') return rainCard() + fightCard();
       if (m.id === 'PE') return scoreBuilder(m);
       if (SLIDERS[m.id]) return sliderMarket(m);
       if (m.id === 'CV') return `<div class="card"><div class="mk"><h3>Cartão vermelho</h3><span>Direto ou 2º amarelo, de qualquer time</span></div>${lineHead(['SIM', '', 'NÃO'])}${lineRow(sel('CV-S'), sel('CV-N'), 'Vermelho', 'vai ter?')}</div>`;
