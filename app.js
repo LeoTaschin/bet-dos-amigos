@@ -635,41 +635,28 @@ function vAdminGate() {
   <button class="btn" ${S.busy ? 'disabled' : ''}>Entrar no admin</button></form>`;
 }
 function vAdmin() {
-  const st = S.match.status, sc = score(), E = S.ev;
-  const teamPl = t => S.players.filter(p => p.team_id === t);
-  const opts = (list, v, none) => (none ? `<option value="">${none}</option>` : '') + list.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(pname(p))}${p.name ? ` (${esc(p.slot)})` : ''}</option>`).join('');
-  const other = E.team === 'A' ? 'B' : 'A';
-  let form = `<div class="seg" role="group" aria-label="Tipo">${[['goal', 'Gol'], ['card', 'Cartão'], ['penalty', 'Pênalti'], ['fight', 'Briga']].map(([v, t]) => `<button type="button" class="${E.type === v ? 'on' : ''}" data-act="ev" data-k="type" data-v="${v}">${t}</button>`).join('')}</div>
-  <div class="g2"><div class="field"><span class="lb">TEMPO</span><div class="seg"><button type="button" class="${E.half === 1 ? 'on' : ''}" data-act="ev" data-k="half" data-v="1">1º</button><button type="button" class="${E.half === 2 ? 'on' : ''}" data-act="ev" data-k="half" data-v="2">2º</button></div></div>
-  <div class="field"><span class="lb">${E.type === 'goal' ? 'GOL PARA' : E.type === 'card' ? 'TIME DO JOGADOR' : E.type === 'fight' ? 'QUEM COMEÇOU' : 'PÊNALTI PARA'}</span><div class="seg"><button type="button" class="${E.team === 'A' ? 'on' : ''}" data-act="ev" data-k="team" data-v="A">PJ</button><button type="button" class="${E.team === 'B' ? 'on' : ''}" data-act="ev" data-k="team" data-v="B">TK</button></div></div></div>`;
-  if (E.type === 'goal') {
-    form += `<label style="display:flex;align-items:center;gap:10px;font-size:14px;color:#C9C6CF;min-height:44px"><input type="checkbox" data-act="evown" ${E.own ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--gold)">Gol contra (jogador do outro time)</label>
-    <label class="field"><span class="lb">${E.own ? 'QUEM FEZ CONTRA (' + (other === 'A' ? 'PJ' : 'TK') + ')' : 'QUEM FEZ'}</span><select class="in" data-evsel="player">${opts(teamPl(E.own ? other : E.team), E.player, 'Escolha o jogador')}</select></label>
-    ${E.own ? '' : `<label class="field"><span class="lb">ASSISTÊNCIA</span><select class="in" data-evsel="assist">${opts(teamPl(E.team).filter(p => p.id !== E.player), E.assist, 'Sem assistência')}</select></label>`}`;
-  } else if (E.type === 'card') {
-    form += `<div class="field"><span class="lb">COR</span><div class="seg"><button type="button" class="${E.color === 'yellow' ? 'on' : ''}" data-act="ev" data-k="color" data-v="yellow">Amarelo</button><button type="button" class="${E.color === 'red' ? 'on' : ''}" data-act="ev" data-k="color" data-v="red">Vermelho</button></div></div>
-    <label class="field"><span class="lb">JOGADOR</span><select class="in" data-evsel="player">${opts(teamPl(E.team), E.player, 'Escolha o jogador')}</select></label>`;
-  }
-  const label = { goal: 'Adicionar gol', card: 'Adicionar cartão', penalty: 'Adicionar pênalti', fight: 'Registrar briga' }[E.type];
-  const named = S.players.filter(p => p.name).length;
+  const st = S.match.status, sc = score(), ph = S.match.clock_phase || 'pre', run = !!S.match.clock_started_at;
+  const named = S.players.filter(p => p.name).length, nBets = S.allBets ? S.allBets.reduce((a, u) => a + u.bets.length, 0) : null;
   const tc = S.tapConfirm;
+  const tile = (href, title, sub) => `<a href="#${href}" class="card" style="text-decoration:none;color:var(--ink);gap:4px;padding:12px"><b style="font-size:14px">${title}</b><span style="font-size:11px;color:var(--mut2);line-height:1.3">${sub}</span></a>`;
   return pagehead('ADMIN', 'mercados', 'Juiz da bet') + `<div class="list" style="padding-top:0">
-  <div class="card" style="flex-direction:row;align-items:center;justify-content:space-between"><div style="display:flex;flex-direction:column;gap:3px"><span class="lb">APOSTAS</span>
+  <a href="#jogo" class="card" style="text-decoration:none;color:var(--ink);padding:0;overflow:hidden;gap:0;border-color:var(--goldln)">
+    <div class="stripe" style="height:5px"><i></i><i></i></div>
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 14px 6px">
+      <img src="papa.png" alt="Papa John's" style="width:40px;height:40px;object-fit:contain">
+      <div style="display:flex;flex-direction:column;align-items:center"><span class="score" style="font-size:38px">${sc.a}<i> : </i>${sc.b}</span>
+        <span style="font-size:12px;font-weight:700;color:${run ? 'var(--red)' : 'var(--mut2)'}">${ph === 'first' || ph === 'second' ? `${run ? '● ' : ''}<span data-clock>${fmtClock(clockSec())}</span> · ${PHASE_TXT[ph]}` : PHASE_TXT[ph]}</span></div>
+      <img src="tropa.png" alt="Tropa do K" style="width:40px;height:40px;object-fit:contain;justify-self:end"></div>
+    <div style="margin:6px 14px 14px;width:auto" class="btn">${ph === 'pre' ? 'Abrir Modo jogo' : ph === 'ended' ? 'Ver lances do jogo' : 'Voltar ao Modo jogo'}</div></a>
+  <div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:12px 14px"><div style="display:flex;flex-direction:column;gap:2px"><span class="lb">APOSTAS</span>
    ${st === 'open' ? '<span class="dot" style="color:var(--ok)">Abertas</span>' : st === 'locked' ? '<span class="dot" style="color:var(--bad)">Travadas</span>' : '<span class="dot" style="color:var(--mut2)">Liquidadas</span>'}</div>
-   ${st === 'open' ? '<button class="btn warn" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="locked">Travar (apito)</button>' : st === 'locked' ? '<button class="btn ghost" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="open">Reabrir apostas</button>' : ''}</div>
-  <a href="#jogo" class="btn" style="min-height:60px;font-size:16px">Abrir Modo jogo · relógio e lances</a>
-  <div class="g2"><a href="#elenco" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Elenco</b><span style="font-size:12px;color:var(--mut2)">Nomes e perfis · ${named}/16</span></a><a href="#odds" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Editar odds</b><span style="font-size:12px;color:var(--mut2)">${S.sels.length} seleções</span></a></div>
-  <a href="#bilhetes" class="card" style="text-decoration:none;color:var(--ink);gap:4px;flex-direction:row;align-items:center;justify-content:space-between"><span style="display:flex;flex-direction:column;gap:4px"><b>Bilhetes de todos</b><span style="font-size:12px;color:var(--mut2)">Ver as apostas de cada participante</span></span><span style="color:var(--mut2);font-size:20px">›</span></a>
-  <div class="card" style="padding:0;overflow:hidden"><div class="stripe" style="height:5px"><i></i><i></i></div>
-    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 14px 4px"><div style="display:flex;align-items:center;gap:8px"><img src="papa.png" alt="Papa John's" style="width:40px;height:40px;object-fit:contain"><span class="anton" style="font-size:15px">PJ</span></div><span class="score" style="font-size:40px">${sc.a}<i> : </i>${sc.b}</span><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><span class="anton" style="font-size:15px">TK</span><img src="tropa.png" alt="Tropa do K" style="width:40px;height:40px;object-fit:contain"></div></div>
-    <p class="note" style="text-align:center;margin:0 0 12px">Intervalo ${sc.ha} : ${sc.hb} · calculado pelos eventos</p></div>
-  ${st !== 'settled' ? `<div class="card"><h2>Lançar evento</h2>${form}<button class="btn" data-act="addev" ${S.busy ? 'disabled' : ''}>${label}</button></div>` : ''}
-  <div class="card"><h2>Eventos do jogo</h2>${S.events.length ? S.events.map(e => `<div class="ev">${evLine(e)}${st !== 'settled' ? `<button class="x" data-act="delev" data-id="${e.id}" aria-label="Apagar evento">${tc === 'del' + e.id ? '<b style="font-size:10px;color:var(--bad)">OK?</b>' : ICON.trash}</button>` : ''}</div>`).join('') : '<p class="note" style="margin:0">Nenhum evento lançado.</p>'}</div>
+   ${st === 'open' ? '<button class="btn ghost" style="width:auto;min-height:40px;font-size:13px" data-act="setstatus" data-v="locked">Travar agora</button>' : st === 'locked' ? '<button class="btn ghost" style="width:auto;min-height:40px;font-size:13px" data-act="setstatus" data-v="open">Reabrir</button>' : ''}</div>
+  <div class="g3">${tile('elenco', 'Elenco', `${named}/${S.players.length} com nome`)}${tile('odds', 'Odds', `${S.sels.length} seleções`)}${tile('bilhetes', 'Bilhetes', nBets != null ? `${nBets} apostas` : 'de todos')}</div>
   <div class="card" style="border-color:var(--goldln);background:#17140C"><h2>Fim de jogo</h2>
-   ${st === 'settled' ? '<p style="margin:0;font-size:13px;color:#C9C6CF">Apostas pagas e ranking fechado. Errou algo? Desfaça, corrija os eventos e liquide de novo.</p><button class="btn ghost" data-act="unsettle">' + (tc === 'unsettle' ? 'Toque de novo para desfazer' : 'Desfazer liquidação') + '</button>'
-   : `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.45">Confira o placar e os eventos. Ao liquidar, todas as apostas são pagas e o ranking fecha.</p><button class="btn" data-act="settle" ${st !== 'locked' ? 'disabled' : ''}>${tc === 'settle' ? `Confirmar: ${sc.a} x ${sc.b}?` : 'Liquidar apostas'}</button>${st === 'open' ? '<span style="font-size:12px;color:var(--mut2)">Trave as apostas antes de liquidar.</span>' : ''}
-   <button class="btn ghost" data-act="cancelmatch" style="color:#7FB8E8;border-color:#2A3A4A">${tc === 'cancelmatch' ? 'Toque de novo: cancelar e devolver apostas' : 'Jogo cancelado pela chuva'}</button>`}</div>
-  <button class="btn ghost" data-act="adminout">Sair do admin</button></div>`;
+   ${st === 'settled' ? '<p style="margin:0;font-size:13px;color:#C9C6CF">Apostas pagas e ranking fechado. Errou algo? Desfaça, corrija os lances no Modo jogo e liquide de novo.</p><button class="btn ghost" data-act="unsettle">' + (tc === 'unsettle' ? 'Toque de novo para desfazer' : 'Desfazer liquidação') + '</button>'
+   : `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.45">Placar ${sc.a} x ${sc.b} · ${S.events.length} lance${S.events.length === 1 ? '' : 's'}. Ao liquidar, todas as apostas são pagas e o ranking fecha.</p><button class="btn" data-act="settle" ${st !== 'locked' ? 'disabled' : ''}>${tc === 'settle' ? `Confirmar: ${sc.a} x ${sc.b}?` : 'Liquidar apostas'}</button>${st === 'open' ? '<span style="font-size:12px;color:var(--mut2)">Disponível depois que o jogo começar.</span>' : ''}
+   <button class="btn ghost" data-act="cancelmatch" style="color:#7FB8E8;border-color:#2A3A4A;min-height:44px;font-size:13px">${tc === 'cancelmatch' ? 'Toque de novo: cancelar e devolver apostas' : 'Jogo cancelado pela chuva'}</button>`}</div>
+  <button class="btn ghost" data-act="adminout" style="min-height:44px;font-size:13px">Sair do admin</button></div>`;
 }
 function oddFor(kind, share, team) {
   const P = S.params; if (!P || !share) return null;
@@ -782,7 +769,7 @@ async function refresh(full) {
     const r = route();
     const jobs = [refreshUser()];
     if (r === 'ranking' || S.match.status === 'settled') jobs.push(rpc('get_leaderboard').then(d => S.board = d));
-    if (r === 'bilhetes' && S.adminPin) jobs.push(rpc('admin_list_bets', { p_pin: S.adminPin }).then(d => S.allBets = d));
+    if ((r === 'bilhetes' || r === 'admin') && S.adminPin) jobs.push(rpc('admin_list_bets', { p_pin: S.adminPin }).then(d => S.allBets = d));
     if (S.match.status === 'settled') jobs.push(rpc('get_results_summary').then(d => S.results = d));
     await Promise.all(jobs);
   } catch (e) { if (full) toast('Sem conexão com o servidor', true); }
