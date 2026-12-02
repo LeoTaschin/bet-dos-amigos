@@ -415,7 +415,7 @@ function betCard(b) {
   ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100;
     return `<div style="display:flex;align-items:center;gap:10px;background:rgba(233,185,73,.08);border:1px solid rgba(233,185,73,.35);border-radius:12px;padding:8px 8px 8px 12px">
       <span style="flex:1;display:flex;flex-direction:column;line-height:1.25"><span style="font-size:11px;color:#C9B47A;font-weight:700;letter-spacing:.4px">CASH OUT DISPONÍVEL</span><span style="font-size:13px;color:var(--mut)">Recebe <b style="color:var(--ink)">${fm(back)}</b> agora · taxa de 10%</span></span>
-      <button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="width:auto;min-height:44px;padding:0 16px;font-size:14px;font-weight:800;color:var(--dark);background:rgba(233,185,73,.65)">Encerrar</button></div>`; })() : ''}</article>`;
+      <button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="width:auto;min-height:44px;padding:0 16px;font-size:14px;font-weight:800;color:var(--dark);background:var(--gold)">Encerrar</button></div>`; })() : ''}</article>`;
 }
 function vApostas() {
   const d = S.myBets;
@@ -630,7 +630,7 @@ function renderDialog() {
         <div class="row" style="border-top:1px solid var(--line);padding-top:8px"><b>Você recebe</b><b style="color:var(--ok);font-size:20px">${fm(back)}</b></div>
         <div class="row" style="font-size:12px"><span style="color:var(--dim)">Deixa de concorrer a</span><span style="color:var(--dim)">${fm(b.potential_return)}</span></div>
       </div>
-      <div class="g2"><button class="btn ghost" data-act="cocancel">Manter aposta</button><button class="btn" data-act="coconfirm" style="background:rgba(233,185,73,.65)">Encerrar</button></div>`;
+      <div class="g2"><button class="btn ghost" data-act="cocancel">Manter aposta</button><button class="btn" data-act="coconfirm" style="background:var(--gold)">Encerrar</button></div>`;
     if (w.hidden) { w.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open'))); setTimeout(() => { const c = w.querySelector('[data-act=cocancel]'); if (c) c.focus({ preventScroll: true }); }, 220); }
   } else if (!w.hidden) { w.classList.remove('open'); setTimeout(() => { if (!S.coBet) w.hidden = true; }, 200); }
 }
