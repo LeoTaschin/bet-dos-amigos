@@ -413,7 +413,7 @@ function betCard(b) {
   return `<article class="card" style="${st}"><div class="ln"><span class="tag ${tags[0]}">${b.status === 'pending' ? kind + ' · ' : ''}${tags[1]}</span><span style="font-size:12px;color:var(--mut2)">${t}</span></div>${legs}
   <div class="ft"><span>Apostou <b style="color:var(--ink)">${fm(b.stake)}</b>${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span>${b.status === 'pending' ? `Retorno <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `Recebeu <b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}</span></div>
   ${b.status === 'pending' && S.match.status === 'open' ? (() => { const back = Math.round(b.stake * (1 - CASHOUT_FEE) * 100) / 100, ask = S.tapConfirm === 'co' + b.id;
-    return `<button class="btn ghost" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="min-height:44px;font-size:13px;${ask ? 'border-color:var(--gold);color:var(--gold)' : ''}">${ask ? `Confirmar: encerrar e receber ${fm(back)}` : `Cash out · receber ${fm(back)} agora`}</button>`; })() : ''}</article>`;
+    return `<button class="btn" data-act="cashout" data-id="${b.id}" ${S.busy ? 'disabled' : ''} style="min-height:48px;font-size:14px;font-weight:800;color:var(--dark);background:rgba(233,185,73,${ask ? 1 : .65})">${ask ? `Confirmar: encerrar e receber ${fm(back)}` : `Cash out · receber ${fm(back)} agora`}</button>`; })() : ''}</article>`;
 }
 function vApostas() {
   const d = S.myBets;
