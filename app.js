@@ -28,7 +28,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, allBets: null, openUser: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -470,6 +470,35 @@ function vResultado() {
   </section>` + dock('mercados');
 }
 
+function vBilhetes() {
+  const d = S.allBets;
+  if (!d) return pagehead('BILHETES', 'admin', 'Apostas de todos') + '<p class="empty">Carregando…</p>';
+  const allB = d.flatMap(u => u.bets);
+  const tot = allB.reduce((a, b) => a + Number(b.stake), 0);
+  const order = ['Múltiplas', ...CATS];
+  const tags = { pending: ['t-pend', 'PENDENTE'], won: ['t-won', 'GANHOU'], lost: ['t-lost', 'PERDEU'], void: ['t-void', 'DEVOLVIDA'] };
+  const mark = r => r === 'won' ? '<span style="color:var(--ok)">✓</span> ' : r === 'lost' ? '<span style="color:var(--bad)">✕</span> ' : r === 'void' ? '<span style="color:#B8BFCC">↺</span> ' : '';
+  const legTxt = l => { const s = sel(l.selection_id); return `${mark(l.result)}${esc(l.market)} · <b>${esc(s ? selLabel(s) : l.label)}</b>`; };
+  const people = d.map(u => {
+    const open = S.openAll || S.openUser === u.name, pend = u.bets.filter(b => b.status === 'pending');
+    const staked = u.bets.reduce((a, b) => a + Number(b.stake), 0), canWin = pend.reduce((a, b) => a + Number(b.potential_return), 0);
+    const groups = {};
+    for (const b of u.bets) { const k = b.legs.length > 1 ? 'Múltiplas' : (b.legs[0] && b.legs[0].category) || 'Outros'; (groups[k] = groups[k] || []).push(b); }
+    const body = !open ? '' : (u.bets.length ? order.filter(k => groups[k]).map(k => `<div style="display:flex;flex-direction:column;gap:8px"><span class="lb">${k.toUpperCase()} · ${groups[k].length}</span>${groups[k].map(b => {
+      const t = tags[b.status];
+      return `<div style="background:#121215;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">${b.legs.map(l => `<div class="ln" style="font-size:13px"><span>${legTxt(l)}</span><b style="color:var(--gold)">${fo(l.odd)}</b></div>`).join('')}
+        <div class="ln" style="font-size:12px;color:var(--mut)"><span>${fm(b.stake)} moedas${b.legs.length > 1 ? ' · odd ' + fo(b.total_odd) : ''}</span><span style="display:flex;gap:8px;align-items:center">${b.status === 'pending' ? `→ <b style="color:var(--ok)">${fm(b.potential_return)}</b>` : `<b style="color:${b.payout > 0 ? 'var(--ok)' : 'var(--mut)'}">${fm(b.payout)}</b>`}<span class="tag ${t[0]}">${t[1]}</span></span></div></div>`; }).join('')}</div>`).join('') : '<p class="note" style="margin:0">Ainda não apostou.</p>');
+    return `<div class="card" style="gap:${open ? 12 : 0}px;padding:0;overflow:hidden">
+      <button data-act="openuser" data-v="${esc(u.name)}" aria-expanded="${open}" style="display:flex;align-items:center;gap:12px;padding:14px;background:none;border:0;color:var(--ink);text-align:left;width:100%">
+        <span class="av" style="width:40px;height:40px;background:var(--gold);font-size:17px;flex:none">${esc(u.name.charAt(0).toUpperCase())}</span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px">${nameHTML(u.name)}</b><span style="font-size:12px;color:var(--mut2)">${u.bets.length} aposta${u.bets.length === 1 ? '' : 's'} · apostou ${fm(staked)} · saldo ${fm(u.balance)}${pend.length ? ' · pode ganhar ' + fm(canWin) : ''}</span></span>
+        <span style="color:var(--mut2);font-size:18px;transform:rotate(${open ? 90 : 0}deg);transition:transform .2s">›</span></button>
+      ${open ? `<div style="display:flex;flex-direction:column;gap:14px;padding:0 14px 14px">${body}</div>` : ''}</div>`;
+  }).join('');
+  return pagehead('BILHETES', 'admin', `${d.length} participantes · ${allB.length} apostas · ${fm(tot)} moedas em jogo`) + `<div class="list" style="padding-top:4px">
+    <div class="g2"><button class="btn ghost" data-act="openall" style="min-height:42px;font-size:13px">Abrir todos</button><button class="btn ghost" data-act="closeall" style="min-height:42px;font-size:13px">Fechar todos</button></div>
+    ${people || '<p class="empty">Ninguém entrou ainda.</p>'}</div>`;
+}
 function vRegras() {
   const it = (n, t, b) => `<article class="card" style="flex-direction:row;gap:12px"><span class="anton" style="width:32px;height:32px;border-radius:50%;background:#2A2414;color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${n}</span><div style="display:flex;flex-direction:column;gap:6px;flex:1"><h2>${t}</h2>${b}</div></article>`;
   const p = t => `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.5">${t}</p>`;
@@ -515,6 +544,7 @@ function vAdmin() {
    ${st === 'open' ? '<span class="dot" style="color:var(--ok)">Abertas</span>' : st === 'locked' ? '<span class="dot" style="color:var(--bad)">Travadas</span>' : '<span class="dot" style="color:var(--mut2)">Liquidadas</span>'}</div>
    ${st === 'open' ? '<button class="btn warn" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="locked">Travar (apito)</button>' : st === 'locked' ? '<button class="btn ghost" style="width:auto;min-height:44px;font-size:13px" data-act="setstatus" data-v="open">Reabrir apostas</button>' : ''}</div>
   <div class="g2"><a href="#elenco" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Elenco</b><span style="font-size:12px;color:var(--mut2)">Nomes e perfis · ${named}/16</span></a><a href="#odds" class="card" style="text-decoration:none;color:var(--ink);gap:4px"><b>Editar odds</b><span style="font-size:12px;color:var(--mut2)">${S.sels.length} seleções</span></a></div>
+  <a href="#bilhetes" class="card" style="text-decoration:none;color:var(--ink);gap:4px;flex-direction:row;align-items:center;justify-content:space-between"><span style="display:flex;flex-direction:column;gap:4px"><b>Bilhetes de todos</b><span style="font-size:12px;color:var(--mut2)">Ver as apostas de cada participante</span></span><span style="color:var(--mut2);font-size:20px">›</span></a>
   <div class="card" style="padding:0;overflow:hidden"><div class="stripe" style="height:5px"><i></i><i></i></div>
     <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 14px 4px"><div style="display:flex;align-items:center;gap:8px"><img src="papa.png" alt="Papa John's" style="width:40px;height:40px;object-fit:contain"><span class="anton" style="font-size:15px">PJ</span></div><span class="score" style="font-size:40px">${sc.a}<i> : </i>${sc.b}</span><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><span class="anton" style="font-size:15px">TK</span><img src="tropa.png" alt="Tropa do K" style="width:40px;height:40px;object-fit:contain"></div></div>
     <p class="note" style="text-align:center;margin:0 0 12px">Intervalo ${sc.ha} : ${sc.hb} · calculado pelos eventos</p></div>
@@ -579,7 +609,7 @@ const PUBLIC = ['mercados', 'boletim', 'apostas', 'ranking', 'regras'];
 function route() { const h = location.hash.slice(1); return h || 'mercados'; }
 function renderSheet() {
   const w = document.getElementById('sheet'), bodyEl = document.getElementById('sheetbody');
-  const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds'].includes(route());
+  const want = S.slipOpen && S.me && !['admin', 'elenco', 'odds', 'bilhetes'].includes(route());
   if (want) {
     bodyEl.innerHTML = slipBody();
     if (w.hidden) { w.hidden = false; document.body.style.overflow = 'hidden'; requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open'))); }
@@ -594,7 +624,7 @@ function render() {
   const r = route(), app = document.getElementById('app');
   const y = window.scrollY, same = render.last === r + (S.editing ? S.editing.id : '');
   let html;
-  if (['admin', 'elenco', 'odds'].includes(r)) html = !S.adminPin ? vAdminGate() : r === 'admin' ? vAdmin() : r === 'elenco' ? vElenco() : vOdds();
+  if (['admin', 'elenco', 'odds', 'bilhetes'].includes(r)) html = !S.adminPin ? vAdminGate() : r === 'admin' ? vAdmin() : r === 'elenco' ? vElenco() : r === 'bilhetes' ? vBilhetes() : vOdds();
   else if (!S.me) html = vLogin();
   else html = ({ mercados: vMercados, apostas: vApostas, ranking: vRanking, regras: vRegras }[r] || vMercados)();
   const active = document.activeElement, aid = active && (active.id || active.dataset.odd);
@@ -615,6 +645,7 @@ async function refresh(full) {
     const r = route();
     const jobs = [refreshUser()];
     if (r === 'ranking' || S.match.status === 'settled') jobs.push(rpc('get_leaderboard').then(d => S.board = d));
+    if (r === 'bilhetes' && S.adminPin) jobs.push(rpc('admin_list_bets', { p_pin: S.adminPin }).then(d => S.allBets = d));
     if (S.match.status === 'settled') jobs.push(rpc('get_results_summary').then(d => S.results = d));
     await Promise.all(jobs);
   } catch (e) { if (full) toast('Sem conexão com o servidor', true); }
@@ -697,6 +728,9 @@ document.addEventListener('click', async ev => {
     case 'cancelmatch': if (S.tapConfirm !== 'cancelmatch') { S.tapConfirm = 'cancelmatch'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_cancel_match', { p_pin: S.adminPin }), 'Jogo cancelado: Não pagou, resto devolvido'); break;
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
     case 'adminout': S.adminPin = null; saveS('bet_admin', null); location.hash = 'mercados'; break;
+    case 'openuser': S.openUser = S.openUser === v ? null : v; S.openAll = false; render(); break;
+    case 'openall': S.openAll = true; render(); break;
+    case 'closeall': S.openAll = false; S.openUser = null; render(); break;
     case 'elteam': S.elencoTeam = v; render(); break;
     case 'addp': await act(async () => { const pid = await rpc('admin_add_player', { p_pin: S.adminPin, p_team: v }); await loadPublic(); const p = ply(pid); if (p) S.editing = { id: pid, name: '', shirt: '', position: p.position, prof: 'Reserva', slot: p.slot, profile: p.profile, g: Number(p.goal_share), a: Number(p.assist_share), c: Number(p.card_prob) }; }, 'Jogador adicionado: coloque o nome'); break;
     case 'rmp': if (S.tapConfirm !== 'rmp') { S.tapConfirm = 'rmp'; render(); return; } S.tapConfirm = null; { const pid = S.editing.id; await act(async () => { await rpc('admin_remove_player', { p_pin: S.adminPin, p_player: pid }); S.editing = null; S.slip = S.slip.filter(x => !x.endsWith('-' + pid)); save('bet_slip', S.slip); }, 'Jogador removido'); } break;
