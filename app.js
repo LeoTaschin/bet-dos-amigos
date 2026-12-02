@@ -107,6 +107,7 @@ function slipError(ids) {
       return { bad: [ids.includes('PG-A') ? 'PG-A' : 'PG-B'], msg: 'Primeiro gol e vitória do <b>mesmo time</b> não vão na mesma múltipla.' };
     if (ss.length > (S.params ? S.params.max_legs : 5)) return { bad: [], msg: `Máximo de <b>${S.params.max_legs}</b> seleções na múltipla.` };
   }
+  if (ids.includes('BRIGA-S') && Number(String(S.stake).replace(',', '.')) > 10) return { bad: ['BRIGA-S'], msg: 'Aposta no <b>Sim da briga</b>: no máximo <b>10 moedas</b>.' };
   return null;
 }
 function slipOdd(ids) {
@@ -177,7 +178,7 @@ function vMercados() {
   if (S.cat === 'Jogadores') {
     body = `<p class="note">Gol contra não conta. Dá para combinar jogadores diferentes na mesma múltipla.</p>` + ['A', 'B'].map(t => playerTable(t)).join('');
   } else {
-    body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
+    body = '<div class="list">' + (S.cat === 'Eventos' ? fightCard() + eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && (EVENT_MARKETS[m.id] || m.id === 'BRIGA'))).map(m => {
       if (m.id === 'JOGO') return rainCard();
       if (m.id === 'PE') return scoreBuilder(m);
       if (SLIDERS[m.id]) return sliderMarket(m);
@@ -220,6 +221,21 @@ function lineMarket(m) {
   const cfg = LINE_MARKETS[m.id], ss = S.sels.filter(s => s.market_id === m.id);
   const rows = cfg.rows(ss).map(r => { const [big, small] = cfg.mid(r.k); return lineRow(r.l, r.r, big, small); }).join('');
   return `<div class="card"><div class="mk"><h3>${esc(m.name)}</h3><span>${esc(m.rule || '')}</span></div>${lineHead(cfg.cols)}${rows}</div>`;
+}
+function fightCard() {
+  const dis = S.match.status !== 'open', m = mkt('BRIGA');
+  if (!m.id) return '';
+  const btn = (id, word) => { const s = sel(id); if (!s) return ''; const on = S.slip.includes(id); return `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${id}" ${dis ? 'disabled' : ''} aria-pressed="${on}"><small>${word}</small><b>${fo(s.odd)}</b></button>`; };
+  const fight = S.events.some(e => e.type === 'fight');
+  return `<div class="card" style="border:1.5px solid #6B2128;background:linear-gradient(180deg,#1C1012,#16161A 60%)">
+    <div class="mk"><h3>Vai ter briga?</h3><span style="color:#FF8A94;font-weight:700">Clima quente em campo</span></div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FF6B5A" stroke-width="2" aria-hidden="true"><path d="M12 2c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z"/></svg>
+      <div style="flex:1;display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:var(--mut);line-height:1.4">Tem história mal resolvida entre os times. Vale confusão ou empurra-empurra que faça o juiz parar o jogo.</span>
+        <div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:var(--mut2);font-weight:700">TENSÃO</span><div style="flex:1;height:8px;border-radius:99px;background:#26262C;overflow:hidden"><div style="width:${fight ? 100 : 72}%;height:100%;border-radius:99px;background:linear-gradient(90deg,#E9B949,#FF5A3D)"></div></div><span style="font-size:11px;color:#FF8A94;font-weight:800">${fight ? 'ROLOU' : 'ALTA'}</span></div></div>
+    </div>
+    <div class="g2">${btn('BRIGA-S', 'Sim, vai ter briga')}${btn('BRIGA-N', 'Não, jogo tranquilo')}</div>
+    <p style="margin:0;font-size:11px;color:var(--dim);line-height:1.4">Aposta no Sim: no máximo 10 moedas, para ninguém arrumar confusão por aposta. Quem decide se teve briga é o admin.</p></div>`;
 }
 function eventsCard() {
   const rows = Object.entries(EVENT_MARKETS).map(([id, [big, small]]) => lineRow(sel(id + '-S'), sel(id + '-N'), big, small)).join('');
@@ -354,6 +370,7 @@ function evLine(e) {
   let icon, txt;
   if (e.type === 'goal') { icon = `<span class="ball" style="background:${COLOR[e.team_id]}"></span>`; txt = e.own_goal ? `<b>Gol ${e.team_id === 'A' ? 'PJ' : 'TK'}</b> · gol contra de ${esc(pname(p))}` : `<b>Gol ${e.team_id === 'A' ? 'PJ' : 'TK'}</b> · ${esc(pname(p) || '—')}${a ? ` <span style="color:var(--mut2)">(ass. ${esc(pname(a))})</span>` : ''}`; }
   else if (e.type === 'card') { icon = `<span class="${e.card_color === 'red' ? 'rc' : 'yc'}"></span>`; txt = `<b>${e.card_color === 'red' ? 'Vermelho' : 'Amarelo'}</b> · ${e.team_id === 'A' ? 'PJ' : 'TK'} ${esc(pname(p))}`; }
+  else if (e.type === 'fight') { icon = '<span class="ball" style="background:#FF5A3D"></span>'; txt = `<b>Briga</b>${e.team_id ? ' · começou ' + tshort(e.team_id) : ''}`; }
   else { icon = '<span class="ball" style="background:#fff"></span>'; txt = `<b>Pênalti</b> para ${tshort(e.team_id)}`; }
   return `<span class="h">${e.half}º</span>${icon}<span style="flex:1">${txt}</span>`;
 }
@@ -386,7 +403,7 @@ function slipBody() {
   return headr + `
   ${n > 1 ? `<div class="seg" style="margin:0 14px"><button class="${S.mode === 'single' ? 'on' : ''}" data-act="mode" data-v="single">Simples (${n})</button><button class="${S.mode === 'multi' ? 'on' : ''}" data-act="mode" data-v="multi">Múltipla (${n})</button></div>` : ''}
   <section style="display:flex;flex-direction:column;gap:10px;padding:4px 14px 14px">${legs}
-    ${err ? `<div class="err" role="alert">${ICON.warn}<span><b>Combinação não permitida.</b> ${err.msg}</span></div>` : ''}
+    ${err ? `<div class="err" role="alert">${ICON.warn}<span>${err.msg.includes('10 moedas') ? '' : '<b>Combinação não permitida.</b> '}${err.msg}</span></div>` : ''}
     <button class="btn ghost" data-act="clear" style="min-height:40px;font-size:13px">Limpar boletim</button>
   </section>
   <section class="sheet" style="margin-top:0;border-radius:0;border-top:1px solid var(--line);padding-bottom:calc(22px + env(safe-area-inset-bottom))">
@@ -398,7 +415,7 @@ function slipBody() {
       <div class="row"><span style="color:var(--mut)">Saldo depois</span><span style="${over ? 'color:var(--bad)' : ''}">${fm(Number(S.me.balance) - total)} moedas</span></div>
       <div class="row" style="font-size:16px"><span style="font-weight:700">Retorno possível</span><b style="color:${ret == null ? '#5F5D66' : 'var(--ok)'};font-size:20px">${ret == null ? '—' : fm(ret)}</b></div>
     </div>
-    <button class="btn" data-act="bet" ${canBet ? '' : 'disabled'}>${err ? 'Remova uma seleção para continuar' : over ? 'Saldo insuficiente' : S.busy ? 'Enviando…' : 'Confirmar aposta'}</button>
+    <button class="btn" data-act="bet" ${canBet ? '' : 'disabled'}>${err ? (err.msg.includes('10 moedas') ? 'Diminua o valor para 10' : 'Remova uma seleção para continuar') : over ? 'Saldo insuficiente' : S.busy ? 'Enviando…' : 'Confirmar aposta'}</button>
     <span style="font-size:11px;color:var(--dim);text-align:center">Até ${S.params ? S.params.max_legs : 5} seleções · retorno máximo de ${S.params ? fm(S.params.max_multi_mult) : 50}x na múltipla</span>
   </section>`;
 }
@@ -515,8 +532,9 @@ function vRegras() {
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
   ${it(6, 'Cash out', p('Antes do apito dá para encerrar uma aposta pendente em <b>Minhas apostas</b> e receber de volta o valor apostado, <b>menos 10%</b>. Depois que o jogo começa, não dá mais.'))}
-  ${it(7, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
-  ${it(8, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
+  ${it(7, 'Briga', p('Vale confusão ou empurra-empurra que faça o juiz parar o jogo, e quem decide é o admin. No <b>Sim</b> dá para apostar no máximo <b>10 moedas</b>.'))}
+  ${it(8, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
+  ${it(9, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
   <a class="btn" href="#mercados">Entendi, bora apostar</a></div>`;
 }
 
@@ -531,9 +549,9 @@ function vAdmin() {
   const teamPl = t => S.players.filter(p => p.team_id === t);
   const opts = (list, v, none) => (none ? `<option value="">${none}</option>` : '') + list.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(pname(p))}${p.name ? ` (${esc(p.slot)})` : ''}</option>`).join('');
   const other = E.team === 'A' ? 'B' : 'A';
-  let form = `<div class="seg" role="group" aria-label="Tipo">${[['goal', 'Gol'], ['card', 'Cartão'], ['penalty', 'Pênalti']].map(([v, t]) => `<button type="button" class="${E.type === v ? 'on' : ''}" data-act="ev" data-k="type" data-v="${v}">${t}</button>`).join('')}</div>
+  let form = `<div class="seg" role="group" aria-label="Tipo">${[['goal', 'Gol'], ['card', 'Cartão'], ['penalty', 'Pênalti'], ['fight', 'Briga']].map(([v, t]) => `<button type="button" class="${E.type === v ? 'on' : ''}" data-act="ev" data-k="type" data-v="${v}">${t}</button>`).join('')}</div>
   <div class="g2"><div class="field"><span class="lb">TEMPO</span><div class="seg"><button type="button" class="${E.half === 1 ? 'on' : ''}" data-act="ev" data-k="half" data-v="1">1º</button><button type="button" class="${E.half === 2 ? 'on' : ''}" data-act="ev" data-k="half" data-v="2">2º</button></div></div>
-  <div class="field"><span class="lb">${E.type === 'goal' ? 'GOL PARA' : E.type === 'card' ? 'TIME DO JOGADOR' : 'PÊNALTI PARA'}</span><div class="seg"><button type="button" class="${E.team === 'A' ? 'on' : ''}" data-act="ev" data-k="team" data-v="A">PJ</button><button type="button" class="${E.team === 'B' ? 'on' : ''}" data-act="ev" data-k="team" data-v="B">TK</button></div></div></div>`;
+  <div class="field"><span class="lb">${E.type === 'goal' ? 'GOL PARA' : E.type === 'card' ? 'TIME DO JOGADOR' : E.type === 'fight' ? 'QUEM COMEÇOU' : 'PÊNALTI PARA'}</span><div class="seg"><button type="button" class="${E.team === 'A' ? 'on' : ''}" data-act="ev" data-k="team" data-v="A">PJ</button><button type="button" class="${E.team === 'B' ? 'on' : ''}" data-act="ev" data-k="team" data-v="B">TK</button></div></div></div>`;
   if (E.type === 'goal') {
     form += `<label style="display:flex;align-items:center;gap:10px;font-size:14px;color:#C9C6CF;min-height:44px"><input type="checkbox" data-act="evown" ${E.own ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--gold)">Gol contra (jogador do outro time)</label>
     <label class="field"><span class="lb">${E.own ? 'QUEM FEZ CONTRA (' + (other === 'A' ? 'PJ' : 'TK') + ')' : 'QUEM FEZ'}</span><select class="in" data-evsel="player">${opts(teamPl(E.own ? other : E.team), E.player, 'Escolha o jogador')}</select></label>
@@ -542,7 +560,7 @@ function vAdmin() {
     form += `<div class="field"><span class="lb">COR</span><div class="seg"><button type="button" class="${E.color === 'yellow' ? 'on' : ''}" data-act="ev" data-k="color" data-v="yellow">Amarelo</button><button type="button" class="${E.color === 'red' ? 'on' : ''}" data-act="ev" data-k="color" data-v="red">Vermelho</button></div></div>
     <label class="field"><span class="lb">JOGADOR</span><select class="in" data-evsel="player">${opts(teamPl(E.team), E.player, 'Escolha o jogador')}</select></label>`;
   }
-  const label = { goal: 'Adicionar gol', card: 'Adicionar cartão', penalty: 'Adicionar pênalti' }[E.type];
+  const label = { goal: 'Adicionar gol', card: 'Adicionar cartão', penalty: 'Adicionar pênalti', fight: 'Registrar briga' }[E.type];
   const named = S.players.filter(p => p.name).length;
   const tc = S.tapConfirm;
   return pagehead('ADMIN', 'mercados', 'Juiz da bet') + `<div class="list" style="padding-top:0">
