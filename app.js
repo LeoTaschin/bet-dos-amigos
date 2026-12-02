@@ -28,7 +28,7 @@ const S = {
   slip: load('bet_slip') || [], mode: 'multi', stake: 10, cat: 'Resultado', myBets: null, board: null, results: null,
   authTab: 'login', busy: false, tapConfirm: null,
   ev: { type: 'goal', half: 1, team: 'A', player: '', assist: '', own: false, color: 'yellow' },
-  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
+  elencoTeam: 'A', pe: { a: 2, b: 1 }, sl: { TG: 5, A3: 2, G1T: 2, TC: 1, TC1T: 0 }, wx: null, editing: null, oddEdits: {}, oddCat: 'Resultado', oddQ: '',
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -130,7 +130,7 @@ function pagehead(title, back, sub) {
 function hero(withScore) {
   const sc = score(), st = S.match.status;
   const mid = withScore ? `<span class="score">${sc.a}<i> : </i>${sc.b}</span>` : `<span class="v">VS</span><small>Qua 02/12<br>19h00</small>`;
-  const status = st === 'open' ? '<span class="dot" style="color:var(--ok)">Apostas abertas</span>' : st === 'locked' ? '<span class="live">AO VIVO</span>' : '<span class="dot" style="color:var(--mut2)">Encerrado</span>';
+  const status = S.match.cancelled ? '<span class="dot" style="color:#7FB8E8">Cancelado (chuva)</span>' : st === 'open' ? '<span class="dot" style="color:var(--ok)">Apostas abertas</span>' : st === 'locked' ? '<span class="live">AO VIVO</span>' : '<span class="dot" style="color:var(--mut2)">Encerrado</span>';
   return `<section class="hero"><div class="stripe"><i></i><i></i></div>
    <div class="vs"><div class="team"><img src="papa.png" alt="Escudo Papa John's Autopeças"><span>PAPA JOHN'S</span></div>
    <div class="mid">${mid}</div>
@@ -168,6 +168,7 @@ function vLogin() {
 }
 
 function vMercados() {
+  loadWeather();
   if (S.match.status === 'settled') return vResultado();
   if (S.match.status === 'locked') return vAoVivo();
   const chips = CATS.map(c => `<button class="chip ${S.cat === c ? 'on' : ''}" data-act="cat" data-v="${c}">${c}</button>`).join('');
@@ -176,6 +177,7 @@ function vMercados() {
     body = `<p class="note">Gol contra não conta. Dá para combinar jogadores diferentes na mesma múltipla.</p>` + ['A', 'B'].map(t => playerTable(t)).join('');
   } else {
     body = '<div class="list">' + (S.cat === 'Eventos' ? eventsCard() : '') + S.markets.filter(m => m.category === S.cat && !(S.cat === 'Eventos' && EVENT_MARKETS[m.id])).map(m => {
+      if (m.id === 'JOGO') return rainCard();
       if (m.id === 'PE') return scoreBuilder(m);
       if (SLIDERS[m.id]) return sliderMarket(m);
       if (m.id === 'CV') return `<div class="card"><div class="mk"><h3>Cartão vermelho</h3><span>Direto ou 2º amarelo, de qualquer time</span></div>${lineHead(['SIM', '', 'NÃO'])}${lineRow(sel('CV-S'), sel('CV-N'), 'Vermelho', 'vai ter?')}</div>`;
@@ -285,6 +287,37 @@ function setSlider(mid, v, full) {
   card.querySelectorAll('button[data-side]').forEach(b => { const l = b.dataset.side === 'l', s = sel(c.id(v, l)), on = s && S.slip.includes(s.id);
     b.dataset.id = s ? s.id : ''; b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', !!on); b.querySelector('small').textContent = l ? c.bl(v) : c.br(v); b.querySelector('b').textContent = s ? fo(s.odd) : '—'; });
   clearTimeout(setSlider.t); setSlider.t = setTimeout(() => { const bar = document.querySelector('.slipbar'); if (bar && had) render(); }, 400);
+}
+// ===== Clima em Birigui (Open-Meteo, sem chave) =====
+const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=-21.2886&longitude=-50.3400&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability,precipitation,weather_code,temperature_2m&timezone=America%2FSao_Paulo&forecast_days=2';
+const WX_TXT = c => c === 0 ? 'Céu limpo' : c <= 2 ? 'Poucas nuvens' : c === 3 ? 'Nublado' : c <= 48 ? 'Neblina' : c <= 57 ? 'Garoa' : c <= 67 ? 'Chuva' : c <= 77 ? 'Neve' : c <= 82 ? 'Pancadas de chuva' : 'Tempestade';
+const WX_ICON = c => c >= 51 ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7FB8E8" stroke-width="2" aria-hidden="true"><path d="M7 15a4 4 0 0 1-.6-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg>' : c >= 3 ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B8BFCC" stroke-width="2" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z"/></svg>' : '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E9B949" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+async function loadWeather() {
+  if (S.wx && Date.now() - S.wx.at < 10 * 60 * 1000) return;
+  try {
+    const d = await (await fetch(WX_URL)).json();
+    const day = '2026-12-02', hrs = [17, 18, 19, 20, 21].map(h => { const i = d.hourly.time.indexOf(`${day}T${String(h).padStart(2, '0')}:00`); return i < 0 ? null : { h, p: d.hourly.precipitation_probability[i], mm: d.hourly.precipitation[i], c: d.hourly.weather_code[i], t: d.hourly.temperature_2m[i] }; }).filter(Boolean);
+    S.wx = { at: Date.now(), now: d.current, hrs };
+    if (route() === 'mercados' && S.cat === 'Resultado' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render();
+  } catch (e) { S.wx = { at: Date.now(), err: true }; }
+}
+function rainCard() {
+  const W = S.wx, dis = S.match.status !== 'open';
+  let wx = '<p style="margin:0;font-size:12px;color:var(--mut2)">Carregando a previsão…</p>';
+  if (W && W.err) wx = '<p style="margin:0;font-size:12px;color:var(--mut2)">Não deu para carregar a previsão agora.</p>';
+  else if (W && W.now) {
+    const at19 = W.hrs.find(x => x.h === 19), maxP = Math.max(0, ...W.hrs.map(x => x.p || 0));
+    wx = `<div style="display:flex;align-items:center;gap:12px">${WX_ICON(W.now.weather_code)}<div style="flex:1;display:flex;flex-direction:column"><b style="font-size:15px">${Math.round(W.now.temperature_2m)}° · ${WX_TXT(W.now.weather_code)}</b><span style="font-size:12px;color:var(--mut2)">Agora em Birigui</span></div>
+      <div style="text-align:right;display:flex;flex-direction:column"><b style="font-size:15px;color:${maxP >= 50 ? '#7FB8E8' : 'var(--ink)'}">${maxP}%</b><span style="font-size:11px;color:var(--mut2)">chuva 17h–21h</span></div></div>
+      <div style="display:grid;grid-template-columns:repeat(${W.hrs.length},minmax(0,1fr));gap:6px">${W.hrs.map(x => `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;background:${x.h === 19 ? 'var(--goldbg)' : '#121215'};border:1px solid ${x.h === 19 ? 'var(--goldln)' : 'var(--line)'}"><span style="font-size:11px;font-weight:700;color:${x.h === 19 ? 'var(--gold)' : 'var(--mut2)'}">${x.h}h</span><div style="width:100%;height:32px;display:flex;align-items:flex-end;justify-content:center"><div style="width:10px;height:${Math.max(3, x.p * .32)}px;border-radius:3px;background:#7FB8E8"></div></div><span style="font-size:12px;font-weight:700">${x.p}%</span><span style="font-size:10px;color:var(--mut2)">${Math.round(x.t)}°</span></div>`).join('')}</div>
+      ${at19 ? `<p style="margin:0;font-size:12px;color:var(--mut)">No apito (19h): <b style="color:var(--ink)">${WX_TXT(at19.c).toLowerCase()}</b>, ${at19.p}% de chance de chuva${at19.mm ? `, ${String(at19.mm).replace('.', ',')} mm` : ''}.</p>` : ''}`;
+  }
+  const btn = (id, word) => { const s = sel(id); if (!s) return ''; const on = S.slip.includes(id); return `<button class="odd ${on ? 'on' : ''}" data-act="pick" data-id="${id}" ${dis ? 'disabled' : ''} aria-pressed="${on}"><small>${word}</small><b>${fo(s.odd)}</b></button>`; };
+  return `<div class="card" style="border:1.5px solid var(--goldln);background:linear-gradient(180deg,#17150E,#16161A 60%)">
+    <div class="mk"><h3>Vai ter jogo?</h3><span>Previsão em Birigui</span></div>
+    ${wx}
+    <div class="g2">${btn('JOGO-S', 'Sim, vai ter jogo')}${btn('JOGO-N', 'Não, cancela pela chuva')}</div>
+    <p style="margin:0;font-size:11px;color:var(--dim);line-height:1.4">Se cancelar, o "Não" paga e as outras apostas são devolvidas. Fonte: Open-Meteo.</p></div>`;
 }
 function scoreBuilder(m) {
   const inSlip = S.slip.find(id => id.startsWith('PE-'));
@@ -404,14 +437,14 @@ function vRanking() {
 
 function vResultado() {
   const sc = score(), r = S.board || [], R = S.results;
-  const win = sc.a > sc.b ? "Papa John's venceu" : sc.b > sc.a ? 'Tropa do K venceu' : 'Empate';
+  const win = S.match.cancelled ? 'Jogo cancelado pela chuva · apostas devolvidas' : sc.a > sc.b ? "Papa John's venceu" : sc.b > sc.a ? 'Tropa do K venceu' : 'Empate';
   const champ = r[0];
   const mine = S.myBets ? S.myBets.bets : [];
   const won = mine.filter(b => b.status === 'won').length, decided = mine.filter(b => b.status === 'won' || b.status === 'lost').length;
   const pos = S.me ? r.findIndex(x => x.name.toLowerCase() === S.me.name.toLowerCase()) : -1;
   const delta = S.me ? Number(S.me.balance) - (S.params ? Number(S.params.initial_balance) : 100) : 0;
   return `<section style="background:#141417;border-bottom:1px solid var(--line);padding:calc(22px + env(safe-area-inset-top)) 16px 18px;display:flex;flex-direction:column;align-items:center;gap:10px">
-    <span style="font:800 11px Inter,sans-serif;letter-spacing:1.4px;color:var(--mut2)">FIM DE JOGO</span>
+    <span style="font:800 11px Inter,sans-serif;letter-spacing:1.4px;color:var(--mut2)">${S.match.cancelled ? 'JOGO CANCELADO' : 'FIM DE JOGO'}</span>
     <div class="vs" style="width:100%;padding:0"><div class="team" style="${sc.a < sc.b ? 'opacity:.6' : ''}"><img src="papa.png" alt="Papa John's"><span>PAPA JOHN'S</span></div><span class="score" style="font-size:60px">${sc.a}<i> : </i>${sc.b}</span><div class="team" style="${sc.b < sc.a ? 'opacity:.6' : ''}"><img src="tropa.png" alt="Tropa do K"><span>TROPA DO K</span></div></div>
     <span style="font-size:13px;color:#7FD1A0;font-weight:700;background:#0F1F16;border:1px solid #1F5A3A;border-radius:999px;padding:6px 12px">${win} · intervalo ${sc.ha} : ${sc.hb}</span>
   </section>
@@ -439,7 +472,8 @@ function vRegras() {
   ${it(3, 'O que não combina', ul(['Duas opções do mesmo mercado, inclusive linhas diferentes de total de gols ou de ambos marcam (menos nos de jogador)', 'Placar exato (monte qualquer placar de 0 a 9) com resultado, dupla chance, margem, total de gols ou ambos marcam', 'Margem de vitória com resultado ou dupla chance', 'Dupla chance com resultado final', 'Intervalo/Final com resultado final ou do intervalo', 'Primeiro gol com a vitória do mesmo time']))}
   ${it(4, 'Até quando dá pra apostar', p('Até o <b>apito inicial</b>. Depois disso as apostas travam e o site mostra o placar ao vivo.'))}
   ${it(5, 'Regras dos mercados', ul(['Gol contra entra no placar, mas não conta para quem marcou nem para a assistência', 'Assistência é decidida pelo admin na hora', 'Vermelho vale direto ou 2º amarelo', 'Pênalti conta se for marcado, convertido ou não', 'Primeiro gol: se terminar 0 x 0, a aposta é devolvida']))}
-  ${it(6, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
+  ${it(6, 'Chuva', p('Se o jogo for cancelado pela chuva, o <b>Não</b> do mercado "Vai ter jogo?" paga e <b>todas as outras apostas são devolvidas</b>.'))}
+  ${it(7, 'Ranking', p('Conta o saldo mais o que está em jogo. No fim, o admin liquida tudo e o ranking fecha.'))}
   <a class="btn" href="#mercados">Entendi, bora apostar</a></div>`;
 }
 
@@ -480,7 +514,8 @@ function vAdmin() {
   <div class="card"><h2>Eventos do jogo</h2>${S.events.length ? S.events.map(e => `<div class="ev">${evLine(e)}${st !== 'settled' ? `<button class="x" data-act="delev" data-id="${e.id}" aria-label="Apagar evento">${tc === 'del' + e.id ? '<b style="font-size:10px;color:var(--bad)">OK?</b>' : ICON.trash}</button>` : ''}</div>`).join('') : '<p class="note" style="margin:0">Nenhum evento lançado.</p>'}</div>
   <div class="card" style="border-color:var(--goldln);background:#17140C"><h2>Fim de jogo</h2>
    ${st === 'settled' ? '<p style="margin:0;font-size:13px;color:#C9C6CF">Apostas pagas e ranking fechado. Errou algo? Desfaça, corrija os eventos e liquide de novo.</p><button class="btn ghost" data-act="unsettle">' + (tc === 'unsettle' ? 'Toque de novo para desfazer' : 'Desfazer liquidação') + '</button>'
-   : `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.45">Confira o placar e os eventos. Ao liquidar, todas as apostas são pagas e o ranking fecha.</p><button class="btn" data-act="settle" ${st !== 'locked' ? 'disabled' : ''}>${tc === 'settle' ? `Confirmar: ${sc.a} x ${sc.b}?` : 'Liquidar apostas'}</button>${st === 'open' ? '<span style="font-size:12px;color:var(--mut2)">Trave as apostas antes de liquidar.</span>' : ''}`}</div>
+   : `<p style="margin:0;font-size:13px;color:#C9C6CF;line-height:1.45">Confira o placar e os eventos. Ao liquidar, todas as apostas são pagas e o ranking fecha.</p><button class="btn" data-act="settle" ${st !== 'locked' ? 'disabled' : ''}>${tc === 'settle' ? `Confirmar: ${sc.a} x ${sc.b}?` : 'Liquidar apostas'}</button>${st === 'open' ? '<span style="font-size:12px;color:var(--mut2)">Trave as apostas antes de liquidar.</span>' : ''}
+   <button class="btn ghost" data-act="cancelmatch" style="color:#7FB8E8;border-color:#2A3A4A">${tc === 'cancelmatch' ? 'Toque de novo: cancelar e devolver apostas' : 'Jogo cancelado pela chuva'}</button>`}</div>
   <button class="btn ghost" data-act="adminout">Sair do admin</button></div>`;
 }
 function oddFor(kind, share, team) {
@@ -590,7 +625,7 @@ async function act(fn, okMsg) {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, v = b.dataset.v, id = b.dataset.id;
-  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp') S.tapConfirm = null;
+  if (a !== 'settle' && a !== 'unsettle' && a !== 'delev' && a !== 'rmp' && a !== 'cancelmatch') S.tapConfirm = null;
   switch (a) {
     case 'authtab': S.authTab = v; render(); break;
     case 'cat': S.cat = v; render(); break;
@@ -651,6 +686,7 @@ document.addEventListener('click', async ev => {
     case 'delev': if (S.tapConfirm !== 'del' + id) { S.tapConfirm = 'del' + id; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_delete_event', { p_pin: S.adminPin, p_id: Number(id) }), 'Evento apagado'); break;
     case 'setstatus': await act(() => rpc('admin_set_status', { p_pin: S.adminPin, p_status: v }), v === 'locked' ? 'Apostas travadas. Bom jogo!' : 'Apostas reabertas'); break;
     case 'settle': if (S.tapConfirm !== 'settle') { S.tapConfirm = 'settle'; render(); return; } S.tapConfirm = null; await act(async () => { const r = await rpc('admin_settle', { p_pin: S.adminPin }); toast(`Liquidado: ${r.placar} · ${r.apostas_liquidadas} apostas`); }); break;
+    case 'cancelmatch': if (S.tapConfirm !== 'cancelmatch') { S.tapConfirm = 'cancelmatch'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_cancel_match', { p_pin: S.adminPin }), 'Jogo cancelado: Não pagou, resto devolvido'); break;
     case 'unsettle': if (S.tapConfirm !== 'unsettle') { S.tapConfirm = 'unsettle'; render(); return; } S.tapConfirm = null; await act(() => rpc('admin_unsettle', { p_pin: S.adminPin }), 'Liquidação desfeita'); break;
     case 'adminout': S.adminPin = null; saveS('bet_admin', null); location.hash = 'mercados'; break;
     case 'elteam': S.elencoTeam = v; render(); break;
